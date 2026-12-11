@@ -16,15 +16,15 @@
     gap: 6px !important;
 }
 
-/* 酒馆按钮（当前角色名） */
+/* 酒馆按钮（当前角色名）：保持纯文字，不加圆圈/底色 */
 #rm_button_selected_ch {
     display: inline-flex !important;
     align-items: center !important;
     max-width: 100% !important;
-    padding: 4px 12px !important;
-    border-radius: 999px !important;
-    border: 1px solid var(--SmartThemeBorderColor) !important;
-    background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 70%, transparent) !important;
+    padding: 2px 4px !important;
+    border: none !important;
+    outline: none !important;
+    background: transparent !important;
     cursor: pointer !important;
     flex: 0 0 auto !important;
     opacity: 1 !important;
@@ -32,11 +32,14 @@
 #rm_button_selected_ch h2 {
     margin: 0 !important;
     font-family: inherit !important;
-    font-size: calc(var(--mainFontSize) * 1.05) !important;
+    font-size: calc(var(--mainFontSize) * 1.15) !important;
     color: var(--SmartThemeBodyColor) !important;
     white-space: nowrap !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
+    border: none !important;
+    outline: none !important;
+    background: transparent !important;
 }
 
 /* 搜索框 */
@@ -75,20 +78,21 @@
     display: inline-block !important;
 }
 
-/* 功能菜单按钮 */
+/* 功能菜单按钮：纯图标，不加圆圈/底色 */
 #card-feed-menu-btn {
     flex: 0 0 auto !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    width: calc(var(--mainFontSize) * 1.9) !important;
-    height: calc(var(--mainFontSize) * 1.9) !important;
-    border-radius: 999px !important;
-    border: 1px solid var(--SmartThemeBorderColor) !important;
-    background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 70%, transparent) !important;
+    width: auto !important;
+    height: auto !important;
+    padding: 2px 6px !important;
+    border: none !important;
+    outline: none !important;
+    background: transparent !important;
     color: var(--SmartThemeBodyColor) !important;
     cursor: pointer !important;
-    font-size: calc(var(--mainFontSize) * 0.9) !important;
+    font-size: var(--mainFontSize) !important;
 }
 
 /* 功能菜单下拉 */
@@ -170,12 +174,28 @@
     font-size: var(--mainFontSize) !important;
 }
 
-/* 酒馆原生功能按钮行 + 原生搜索栏 + 收藏/群聊/标签筛选条：不显示 */
-/* （收藏/群聊/标签那排会跟新搜索框重复，且在小屏上容易重叠） */
+/* 酒馆原生功能按钮行 + 原生搜索栏：不显示（功能已收纳进“更多”菜单 / 新搜索框） */
 #rm_button_bar,
-#form_character_search_form,
-.rm_tag_controls {
+#form_character_search_form {
     display: none !important;
+}
+
+/* 收藏 / 群聊 / 标签筛选条：保留，但改成会换行、不重叠的布局 */
+#charListFixedTop .rm_tag_controls {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 4px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+}
+#charListFixedTop .rm_tag_controls > .tags {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 4px !important;
+    max-width: 100% !important;
 }
 
 /* 若 token 信息栏出现，让其独占一行 */
