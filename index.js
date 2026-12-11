@@ -106,6 +106,11 @@
  * v2.13.8：
  *   1. 角色卡网格间距收紧：列/行间距和外围留白从 8px 调整为 4px；
  *   2. 卡片圆角从 14px 调整为 8px，更接近小红书卡片观感。
+ *
+ * v2.13.9：
+ *   1. 修复 forceInline 用 camelCase 调用 style.setProperty 导致部分样式被忽略的问题，
+ *      统一转成 kebab-case 后再写入；
+ *   2. 角色详情页备注现在能正确换行并完整显示，不再只显示一半。
  */
 
 import {
@@ -127,7 +132,7 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
-const VERSION = '2.13.8';
+const VERSION = '2.13.9';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
@@ -461,11 +466,17 @@ function applySearch(query) {
 /* ------------------------------------------------------------------ *
  * 卡片重构渲染（v2.5.0 核心）
  * ------------------------------------------------------------------ */
+/* 把 JS 风格的 camelCase 属性名转成 CSS 的 kebab-case，
+   否则 style.setProperty 会静默忽略 camelCase 属性，导致部分样式不生效。 */
+function toKebabCase(name) {
+    return String(name).replace(/[A-Z]/g, m => '-' + m.toLowerCase());
+}
+
 /* 用 inline + !important 强写样式：优先级最高，任何主题 / 其它扩展都盖不过 */
 function forceInline(el, styles) {
     if (!el) return;
     for (const [k, v] of Object.entries(styles)) {
-        el.style.setProperty(k, v, 'important');
+        el.style.setProperty(toKebabCase(k), v, 'important');
     }
 }
 
