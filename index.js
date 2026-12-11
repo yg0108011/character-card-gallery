@@ -26,7 +26,7 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
-const VERSION = '2.0.0';
+const VERSION = '2.1.0';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
@@ -36,6 +36,11 @@ const defaultSettings = {
 };
 
 let currentQuery = '';
+
+/* 头像原图尺寸缓存：avatar 文件名 → {w,h}。
+   用于给 <img> 写入 width/height 属性，让浏览器在图片加载前就按正确比例预留高度，
+   避免“缩略图→原图”异步撑开导致网格行高计算错误、角色卡互相堆叠。 */
+const avatarDimsCache = new Map();
 
 /* ------------------------------------------------------------------ *
  * 设置
@@ -321,11 +326,32 @@ function decorateCards() {
         const full = getFullAvatarUrl(character);
         if (full) {
             const img = card.find('.avatar img');
-            if (img.length && img.attr('src') !== full) {
-                img.attr('src', full);
-                // 不启用懒加载：避免图片“先空后撑开”导致卡片高度突变、互相重叠
-                img.removeAttr('loading');
-                img.attr('decoding', 'async');
+            if (img.length) {
+                // 给 <img> 写 width/height 属性：浏览器据此在图片加载前就按比例预留高度，
+                // 网格行高从一开始就是正确的，图片加载后不再“撑开→重新排版→堆叠”。
+                const known = avatarDimsCache.get(character.avatar);
+                const dims = known || { w: 512, h: 768 }; // 兜底 2:3
+                if (!img.attr('width') || !known) img.attr('width', dims.w);
+                if (!img.attr('height') || !known) img.attr('height', dims.h);
+
+                if (img.attr('src') !== full) {
+                    img.attr('src', full);
+                    img.removeAttr('loading');
+                    img.attr('decoding', 'async');
+                }
+
+                // 图片加载后记录真实尺寸，下次渲染直接写正确比例
+                img.off('load.ccg-dim').on('load.ccg-dim', function () {
+                    const nw = this.naturalWidth;
+                    const nh = this.naturalHeight;
+                    if (!nw || !nh) return;
+                    const prev = avatarDimsCache.get(character.avatar);
+                    if (!prev || prev.w !== nw || prev.h !== nh) {
+                        avatarDimsCache.set(character.avatar, { w: nw, h: nh });
+                        // 就地修正比例，浏览器会重新计算高度；仅在比例确实变化时才触发
+                        $(this).attr('width', nw).attr('height', nh);
+                    }
+                });
             }
         }
     });
@@ -490,6 +516,12 @@ function runDiagnostics() {
         lines.push(label + '：' + value);
         if (isProblem) problem = true;
     };
+    /* 输出实际运行时的 computed style，相当于“看代码现在是怎么算的” */
+    const css = (el, props) => {
+        if (!el) return '元素不存在';
+        const s = getComputedStyle(el);
+        return props.map(p => p + '=' + (s[p] || '')).join('  ');
+    };
 
     const gridOn = document.body.classList.contains('charListGrid');
     add('原生网格', gridOn ? '开（异常）' : '关（正常）', gridOn);
@@ -503,9 +535,7 @@ function runDiagnostics() {
 
     const listBlock = document.getElementById('rm_print_characters_block');
     if (listBlock) {
-        const lcs = getComputedStyle(listBlock);
-        const cols = String(lcs.gridTemplateColumns || '').split(' ').filter(Boolean).length;
-        add('列表布局', lcs.display + (cols ? ' · ' + cols + ' 列' : ''), lcs.display !== 'grid');
+        add('列表CSS', css(listBlock, ['display', 'gridTemplateColumns', 'gridAutoRows', 'gap', 'alignItems', 'alignContent', 'padding', 'overflow']), false);
 
         const cards = Array.from(listBlock.querySelectorAll('.character_select'));
         const visible = [];
@@ -515,41 +545,56 @@ function runDiagnostics() {
         }
         add('可见卡片', visible.length + ' 张', visible.length === 0);
 
-        // 重叠检测：任意两张可见卡片矩形相交（超过 2px）
-        let overlapCount = 0;
+        // 重叠详情：列出哪些卡片在互相重叠
+        const overlaps = [];
         for (let i = 0; i < visible.length; i++) {
             for (let j = i + 1; j < visible.length; j++) {
                 const a = visible[i].r;
                 const b = visible[j].r;
                 const ix = Math.min(a.right, b.right) - Math.max(a.left, b.left);
                 const iy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-                if (ix > 2 && iy > 2) overlapCount++;
+                if (ix > 2 && iy > 2) overlaps.push({ i, j, ix, iy, a, b });
             }
         }
-        add('卡片重叠', overlapCount ? overlapCount + ' 对重叠（异常）' : '无重叠（正常）', overlapCount > 0);
+        add('卡片重叠', overlaps.length ? overlaps.length + ' 对（异常）' : '无重叠（正常）', overlaps.length > 0);
+        for (const o of overlaps.slice(0, 8)) {
+            const ni = o.a.el.querySelector('.ch_name')?.textContent || ('卡' + (o.i + 1));
+            const nj = o.b.el.querySelector('.ch_name')?.textContent || ('卡' + (o.j + 1));
+            add('  重叠对', ni + ' ↔ ' + nj + '：重叠 ' + Math.round(o.ix) + '×' + Math.round(o.iy) + 'px', true);
+        }
 
         if (visible.length) {
-            const first = visible[0];
-            const r = first.r;
-            add('首卡尺寸', Math.round(r.width) + '×' + Math.round(r.height), r.width <= 0 || r.height <= 0);
+            const first = visible[0].el;
+            const r = visible[0].r;
+            add('首卡CSS', css(first, ['display', 'position', 'width', 'height', 'minHeight', 'maxHeight', 'overflow', 'margin', 'padding', 'border', 'boxSizing']), false);
+            add('首卡渲染尺寸', Math.round(r.width) + '×' + Math.round(r.height), r.width <= 0 || r.height <= 0);
 
-            const img = first.el.querySelector('.avatar img');
+            const av = first.querySelector(':scope > .avatar') || first.querySelector('.avatar');
+            add('头像CSS', css(av, ['display', 'width', 'height', 'minHeight', 'flex', 'position', 'padding', 'overflow', 'alignSelf']), false);
+
+            const img = first.querySelector('.avatar img');
             if (img) {
+                add('图片CSS', css(img, ['display', 'width', 'height', 'maxWidth', 'objectFit', 'objectPosition', 'position']), false);
+                add('图片自然尺寸', (img.naturalWidth || '?') + '×' + (img.naturalHeight || '?'), false);
+                add('图片width/height属性', (img.getAttribute('width') || '?') + '×' + (img.getAttribute('height') || '?'), false);
                 const ir = img.getBoundingClientRect();
-                add('头像尺寸', Math.round(ir.width) + '×' + Math.round(ir.height), ir.width <= 0 || ir.height <= 0);
-                if (img.naturalWidth && img.naturalHeight) {
-                    add('原图尺寸', img.naturalWidth + '×' + img.naturalHeight, false);
-                }
+                add('图片渲染尺寸', Math.round(ir.width) + '×' + Math.round(ir.height), ir.width <= 0 || ir.height <= 0);
                 const src = img.getAttribute('src') || '';
                 const isFull = src.indexOf('/characters/') === 0;
-                add('图片来源', isFull ? '原始大图（完整，正常）' : '缩略图（方形裁切，异常）', !isFull);
+                add('图片来源', isFull ? '原始大图' : '缩略图', !isFull);
             } else {
-                add('头像', '缺失', true);
+                add('头像图片', '缺失', true);
             }
 
-            const name = first.el.querySelector('.ch_name');
-            const nameVisible = Boolean(name && name.getBoundingClientRect().height > 0);
-            add('角色名', nameVisible ? '可见（正常）' : '不可见（异常）', !nameVisible);
+            const cont = first.querySelector('.character_select_container');
+            add('文字区CSS', css(cont, ['display', 'flexDirection', 'flexWrap', 'width', 'position', 'padding', 'boxSizing']), false);
+
+            // 前 6 张卡片的绝对坐标，便于判断行高是否等于卡片高度
+            for (let i = 0; i < Math.min(6, visible.length); i++) {
+                const c = visible[i];
+                const name = c.el.querySelector('.ch_name')?.textContent || ('卡' + (i + 1));
+                add('卡片' + (i + 1) + '坐标', name + ' top=' + Math.round(c.r.top) + ' left=' + Math.round(c.r.left) + ' ' + Math.round(c.r.width) + '×' + Math.round(c.r.height), false);
+            }
         }
     }
 
