@@ -68,6 +68,11 @@
  *   1. 收藏小猫图标放大到约 2 倍，颜色改为银白色；
  *   2. 角色卡详情（编辑器）顶部不再显示角色名，改为显示「角色备注」（没有备注则不显示）；
  *      角色卡列表顶部仍显示 角色名 + 图标。
+ *
+ * v2.13.0：
+ *   1. 收藏小猫按钮去掉圆底/底色，只保留小猫图标本身；
+ *   2. 角色卡详情（编辑器）顶部：备注与“三条横线”保持同一行（单行省略），
+ *      并隐藏 导入角色卡 / 外链导入 / 收纳（···）按钮；列表页仍显示这些按钮。
  */
 
 import {
@@ -89,7 +94,7 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
-const VERSION = '2.12.0';
+const VERSION = '2.13.0';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
@@ -601,34 +606,41 @@ function scrollToCard(chid) {
 }
 
 /* 顶部“当前角色名”按钮（#rm_button_selected_ch 里的 h2）：
-   列表页显示角色名，角色详情（编辑器）显示角色备注；没有备注时整个按钮隐藏。 */
-function setSelectedChLabel(text, wrap) {
+   列表页显示角色名，角色详情（编辑器）显示角色备注；没有备注时整个按钮隐藏。
+   名字/备注统一单行省略，保证与“三条横线”在同一行。 */
+function setSelectedChLabel(text) {
     const btn = document.getElementById('rm_button_selected_ch');
     const h2 = btn && btn.querySelector('h2');
     if (!btn || !h2) return;
     h2.textContent = text || '';
     forceInline(btn, { display: text ? 'inline-flex' : 'none' });
-    if (wrap) {
-        // 备注：允许换行完整显示
-        forceInline(h2, {
-            whiteSpace: 'normal',
-            wordBreak: 'break-word',
-            overflow: 'visible',
-            textOverflow: 'clip',
-            maxWidth: '100%',
-        });
-    } else {
-        // 角色名：保持单行省略
-        forceInline(h2, {
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-        });
-    }
+    forceInline(h2, {
+        whiteSpace: 'nowrap',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        minWidth: '0',
+        maxWidth: '100%',
+    });
 }
 
-/* 列表页：把顶部名字恢复为当前角色名（从编辑器切回列表时，名字曾被改成备注） */
-function restoreSelectedChName() {
+/* 顶部 导入角色卡 / 外链导入 / 收纳（···）按钮：列表页显示，详情（编辑器）页隐藏 */
+function setHeaderButtonsVisible(visible) {
+    const ids = ['character_import_button', 'external_import_button', 'card-feed-menu-btn'];
+    for (const id of ids) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        if (visible) {
+            el.style.removeProperty('display');
+        } else {
+            forceInline(el, { display: 'none' });
+        }
+    }
+    const menu = document.getElementById('card-feed-menu');
+    if (menu) menu.classList.remove('open');
+}
+
+/* 列表页顶部：三条横线 + 当前角色名 + 导入/外链/更多；搜索框在下面 */
+function applyListHeader() {
     let ch = null;
     try {
         const ctx = (typeof SillyTavern !== 'undefined' && SillyTavern.getContext)
@@ -641,14 +653,17 @@ function restoreSelectedChName() {
     } catch (e) {
         /* 忽略 */
     }
-    setSelectedChLabel(ch ? String(ch.name || '') : '', false);
+    setSelectedChLabel(ch ? String(ch.name || '') : '');
+    setHeaderButtonsVisible(true);
 }
 
-/* 角色详情（编辑器）：顶部显示当前角色的备注，没有备注则隐藏 */
-function applyEditorNoteLabel(chid) {
+/* 角色详情（编辑器）顶部：三条横线 + 角色备注（单行，没有备注则隐藏），
+   隐藏 导入角色卡 / 外链导入 / 收纳（···）按钮 */
+function applyEditorHeader(chid) {
     const ch = characters[chid];
     const note = ch ? String(getNote(ch) || '').trim() : '';
-    setSelectedChLabel(note, true);
+    setSelectedChLabel(note);
+    setHeaderButtonsVisible(false);
 }
 
 /* 把 ST 原生渲染出来的 .character_select 卡全部替换成 ccg-* 卡；
@@ -932,7 +947,7 @@ async function saveCharacterMeta(chid, newTagNames, newNote) {
     try {
         const menuType = document.getElementById('right-nav-panel')?.dataset?.menuType;
         if (menuType === 'character_edit') {
-            applyEditorNoteLabel(chid);
+            applyEditorHeader(chid);
         }
     } catch (e) {
         /* 忽略 */
@@ -1060,20 +1075,20 @@ jQuery(() => {
     // 5) 立即重构一次（若角色列表已渲染）
     safe('卡片重构', renderCards);
 
-    // 6) 角色列表每次重绘后自动重新重构，并把顶部名字恢复为角色名
+    // 6) 角色列表每次重绘后自动重新重构，并把顶部恢复为“角色名 + 导入/外链/更多”
     safe('重绘监听', () => {
         eventSource.on(event_types.CHARACTER_PAGE_LOADED, () => {
             disableNativeGrid();
             renderCards();
-            restoreSelectedChName();
+            applyListHeader();
         });
     });
 
-    // 6.5) 角色详情（编辑器）打开时，顶部显示角色备注（没有备注则隐藏）
+    // 6.5) 角色详情（编辑器）打开时，顶部显示角色备注、隐藏导入/外链/更多
     safe('编辑器顶部备注', () => {
         eventSource.on(event_types.CHARACTER_EDITOR_OPENED, (chid) => {
             // 延后一帧，等 ST 把名字写完再覆盖成备注
-            setTimeout(() => applyEditorNoteLabel(chid), 0);
+            setTimeout(() => applyEditorHeader(chid), 0);
         });
     });
 
@@ -1096,6 +1111,19 @@ jQuery(() => {
             setTimeout(() => {
                 printCharacters(true).catch(e => console.warn('[character-card-gallery] 重绘失败', e));
             }, 300);
+        }
+    });
+
+    // 8.5) 根据当前所在页面初始化顶部按钮显示状态（若插件加载时已在编辑器里）
+    safe('顶部状态初始化', () => {
+        const menuType = document.getElementById('right-nav-panel')?.dataset?.menuType;
+        if (menuType === 'character_edit') {
+            const ctx = (typeof SillyTavern !== 'undefined' && SillyTavern.getContext)
+                ? SillyTavern.getContext()
+                : null;
+            applyEditorHeader(ctx && ctx.characterId);
+        } else {
+            applyListHeader();
         }
     });
 
