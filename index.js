@@ -106,12 +106,18 @@ function getTagsForCharacter(chid) {
 /* ------------------------------------------------------------------ *
  * 顶部工具栏改造
  * ------------------------------------------------------------------ */
-/* 把一个酒馆原生控件移进“更多”菜单，并加上文字说明 */
+/* 把一个酒馆原生控件收进“更多”菜单：图标 + 文字，点整行都触发，点完自动收起 */
 function addMenuItem(menu, selector, label) {
     const el = $(selector);
     if (!el.length) return;
-    const row = $('<div>', { class: 'card-feed-menu-row' });
-    row.append($('<span>', { class: 'card-feed-menu-label', text: label }), el);
+    const row = $('<div>', { class: 'card-feed-menu-row', role: 'button' });
+    row.append(el, $('<span>', { class: 'card-feed-menu-label', text: label }));
+    row.on('click', function (e) {
+        if (!$(e.target).closest('#' + el.attr('id')).length) {
+            el.trigger('click');
+        }
+        menu.removeClass('open');
+    });
     menu.append(row);
 }
 
@@ -152,40 +158,42 @@ function buildHeader() {
         });
     }
 
-    // 2) “更多”按钮：放在酒馆按钮旁边，收纳 新建/群聊/排序 + 收藏·群聊·标签 筛选
+    // 2) “更多”按钮：只收纳不需要常用的按钮（新建角色 / 新建群聊 / 筛选）
     if (!$('#card-feed-menu-btn').length) {
         const btn = $('<button>', {
             id: 'card-feed-menu-btn',
             type: 'button',
             class: 'card-feed-menu-btn fa-solid fa-ellipsis',
-            title: '更多功能',
+            title: '更多',
         });
         const menu = $('<div>', { id: 'card-feed-menu', class: 'card-feed-menu' });
 
         btn.insertAfter($('#rm_button_selected_ch'));
         menu.appendTo(document.body);
 
-        // 导入角色卡 + 外链导入：放出来，直接显示在酒馆按钮旁边
+        // 常用的：导入角色卡 + 外链导入，放出来
         $('#character_import_button').insertBefore(btn).addClass('card-feed-visible-action');
         $('#external_import_button').insertBefore(btn).addClass('card-feed-visible-action');
 
-        // 新建角色 + 新建群聊 + 排序：收进菜单
+        // 不常用的：新建角色 + 新建群聊，收进菜单
         addMenuItem(menu, '#rm_button_create', '新建角色');
         addMenuItem(menu, '#rm_button_group_chats', '新建群聊');
-        addMenuItem(menu, '#character_sort_order', '排序');
 
-        // 收藏 / 群聊 / 标签筛选：收进菜单，点“筛选”展开/收起
-        const filterToggle = $('<div>', { class: 'card-feed-menu-row card-feed-filter-row' });
+        // 收藏 / 群聊 / 标签筛选：收进菜单
+        const filterToggle = $('<div>', { class: 'card-feed-menu-row card-feed-filter-row', role: 'button' });
         filterToggle.append(
-            $('<span>', { class: 'card-feed-menu-label', text: '筛选' }),
             $('<i>', { class: 'fa-solid fa-filter card-feed-filter-toggle', title: '收藏 / 群聊 / 标签 筛选' }),
+            $('<span>', { class: 'card-feed-menu-label', text: '筛选' }),
         );
         menu.append(filterToggle);
 
-        // 原生功能按钮行 + 原生搜索栏不再显示；筛选条默认收起
+        // 原生按钮行、原生搜索栏、排序框都不需要了
         $('#rm_button_bar').hide();
         $('#form_character_search_form').hide();
+        $('#character_sort_order').hide();
         $('#charListFixedTop .rm_tag_controls').addClass('card-feed-filters-hidden');
+
+        const closeMenu = () => menu.removeClass('open');
 
         btn.on('click', function (e) {
             e.stopPropagation();
@@ -200,12 +208,12 @@ function buildHeader() {
         filterToggle.on('click', function (e) {
             e.stopPropagation();
             $('#charListFixedTop .rm_tag_controls').toggleClass('card-feed-filters-hidden');
-            menu.removeClass('open');
+            closeMenu();
         });
 
         $(document).on('click', function (e) {
             if (!$(e.target).closest('#card-feed-menu-btn, #card-feed-menu').length) {
-                menu.removeClass('open');
+                closeMenu();
             }
         });
     }
