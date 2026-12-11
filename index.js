@@ -73,6 +73,10 @@
  *   1. 收藏小猫按钮去掉圆底/底色，只保留小猫图标本身；
  *   2. 角色卡详情（编辑器）顶部：备注与“三条横线”保持同一行（单行省略），
  *      并隐藏 导入角色卡 / 外链导入 / 收纳（···）按钮；列表页仍显示这些按钮。
+ *
+ * v2.13.1：
+ *   1. 角色详情（编辑器）顶部的“三条横线”图标与列表页图标顶部对齐，位置一致；
+ *   2. 详情页备注改为完整展示、可换行、不显示省略号。
  */
 
 import {
@@ -94,7 +98,7 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
-const VERSION = '2.13.0';
+const VERSION = '2.13.1';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
@@ -606,21 +610,47 @@ function scrollToCard(chid) {
 }
 
 /* 顶部“当前角色名”按钮（#rm_button_selected_ch 里的 h2）：
-   列表页显示角色名，角色详情（编辑器）显示角色备注；没有备注时整个按钮隐藏。
-   名字/备注统一单行省略，保证与“三条横线”在同一行。 */
-function setSelectedChLabel(text) {
+   列表页显示角色名（单行省略），角色详情（编辑器）显示角色备注（完整展示、可换行）；
+   没有备注时整个按钮隐藏。列表/详情两页都让“三条横线”图标顶部与文字顶部对齐，
+   保证图标在同一个位置。 */
+function setSelectedChLabel(text, wrap) {
     const btn = document.getElementById('rm_button_selected_ch');
     const h2 = btn && btn.querySelector('h2');
+    const listBtn = document.getElementById('rm_button_characters');
     if (!btn || !h2) return;
     h2.textContent = text || '';
     forceInline(btn, { display: text ? 'inline-flex' : 'none' });
-    forceInline(h2, {
-        whiteSpace: 'nowrap',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-        minWidth: '0',
-        maxWidth: '100%',
-    });
+    if (wrap) {
+        // 详情页备注：完整显示，可换行，不省略；占满整行可用宽度
+        forceInline(btn, {
+            maxWidth: '100%',
+            alignSelf: 'flex-start',
+        });
+        forceInline(h2, {
+            whiteSpace: 'normal',
+            wordBreak: 'break-word',
+            overflow: 'visible',
+            textOverflow: 'clip',
+            minWidth: '0',
+            maxWidth: '100%',
+        });
+        // 图标顶部与文字顶部对齐（与列表页图标位置一致）
+        if (listBtn) forceInline(listBtn, { alignSelf: 'flex-start', marginTop: '0' });
+    } else {
+        // 列表页角色名：保持单行省略，给右侧按钮留出空间
+        forceInline(btn, {
+            maxWidth: '50%',
+            alignSelf: 'center',
+        });
+        forceInline(h2, {
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            minWidth: '0',
+            maxWidth: '100%',
+        });
+        if (listBtn) forceInline(listBtn, { alignSelf: 'center', marginTop: '0' });
+    }
 }
 
 /* 顶部 导入角色卡 / 外链导入 / 收纳（···）按钮：列表页显示，详情（编辑器）页隐藏 */
@@ -653,16 +683,16 @@ function applyListHeader() {
     } catch (e) {
         /* 忽略 */
     }
-    setSelectedChLabel(ch ? String(ch.name || '') : '');
+    setSelectedChLabel(ch ? String(ch.name || '') : '', false);
     setHeaderButtonsVisible(true);
 }
 
-/* 角色详情（编辑器）顶部：三条横线 + 角色备注（单行，没有备注则隐藏），
+/* 角色详情（编辑器）顶部：三条横线 + 角色备注（完整展示，没有备注则隐藏），
    隐藏 导入角色卡 / 外链导入 / 收纳（···）按钮 */
 function applyEditorHeader(chid) {
     const ch = characters[chid];
     const note = ch ? String(getNote(ch) || '').trim() : '';
-    setSelectedChLabel(note);
+    setSelectedChLabel(note, true);
     setHeaderButtonsVisible(false);
 }
 
