@@ -78,7 +78,7 @@
     display: inline-block !important;
 }
 
-/* “更多”按钮：纯图标，放在外链导入旁边 */
+/* “更多”按钮：纯图标，放在新建群聊旁边 */
 #card-feed-menu-btn {
     display: inline-flex !important;
     align-items: center !important;
@@ -95,35 +95,42 @@
     font-size: var(--mainFontSize) !important;
 }
 
-/* “更多”菜单：横向图标，点开显示收纳的按钮 */
+/* “更多”菜单：竖向列表，点开显示“筛选” */
 #card-feed-menu {
     display: none !important;
     position: fixed !important;
     z-index: 100000 !important;
     padding: 6px !important;
-    gap: 4px !important;
     border-radius: 10px !important;
     border: 1px solid var(--SmartThemeBorderColor) !important;
     background: var(--SmartThemeBlurTintColor) !important;
     box-shadow: 0 6px 24px var(--SmartThemeShadowColor) !important;
+    flex-direction: column !important;
+    gap: 4px !important;
 }
 #card-feed-menu.open {
     display: flex !important;
-    align-items: center !important;
 }
-#card-feed-menu .card-feed-menu-item {
-    display: inline-flex !important;
+#card-feed-menu .card-feed-menu-row {
+    display: flex !important;
     align-items: center !important;
-    justify-content: center !important;
-    width: calc(var(--mainFontSize) * 2) !important;
-    height: calc(var(--mainFontSize) * 2) !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    border: none !important;
-    background: transparent !important;
-    color: var(--SmartThemeBodyColor) !important;
+    gap: 8px !important;
+    padding: 6px 10px !important;
+    border-radius: 8px !important;
     cursor: pointer !important;
+}
+#card-feed-menu .card-feed-menu-row:hover {
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 60%, transparent) !important;
+}
+#card-feed-menu .card-feed-menu-label {
+    font-family: inherit !important;
     font-size: var(--mainFontSize) !important;
+    color: var(--SmartThemeBodyColor) !important;
+    white-space: nowrap !important;
+}
+#card-feed-menu .card-feed-filter-toggle {
+    font-size: var(--mainFontSize) !important;
+    color: var(--SmartThemeBodyColor) !important;
 }
 
 /* 只隐藏不需要的：排序框、搜索图标、原生搜索栏 */
@@ -133,9 +140,25 @@
     display: none !important;
 }
 
-/* 收藏 / 群聊 / 标签筛选条：默认收起 */
+/* 收藏 / 群聊 / 标签筛选条：默认收起，点“更多”→“筛选”时展开 */
 #charListFixedTop .rm_tag_controls.card-feed-filters-hidden {
     display: none !important;
+}
+#charListFixedTop .rm_tag_controls {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 4px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+}
+#charListFixedTop .rm_tag_controls > .tags {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 4px !important;
+    max-width: 100% !important;
 }
 
 /* 若 token 信息栏出现，让其独占一行 */
@@ -167,20 +190,18 @@
     grid-column: 1 / -1 !important;
 }
 
-/* ---------- 单张角色卡（大图卡片） ---------- */
-/* 用 padding-bottom 百分比固定 3:4 比例（不依赖 aspect-ratio，兼容旧 WebView），
-   头像铺满整张卡，文字贴底部，卡片高度稳定，彼此上下排列不重叠 */
+/* ---------- 单张角色卡（大图卡片：完整展示头像） ---------- */
+/* 不强制固定比例，头像按原始比例完整显示；文字区与头像放在同一 grid 格子贴底 */
 .character_select.card-feed-item {
     position: relative !important;
-    display: block !important;
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    grid-template-rows: auto !important;
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
-    height: 0 !important;
-    padding: 0 !important;
-    padding-bottom: 133.33% !important;
-    box-sizing: content-box !important;
     margin: 0 !important;
+    padding: 0 !important;
     border-radius: 14px !important;
     overflow: hidden !important;
     border: none !important;
@@ -198,27 +219,22 @@
     box-shadow: none !important;
 }
 
-/* 背景大图 = 角色头像 */
+/* 背景大图 = 角色头像：完整展示，不裁切 */
 .character_select.card-feed-item > .avatar {
-    position: absolute !important;
-    top: 0 !important;
-    left: 0 !important;
-    right: 0 !important;
-    bottom: 0 !important;
+    grid-column: 1 / 2 !important;
+    grid-row: 1 / 2 !important;
     width: 100% !important;
-    height: 100% !important;
+    height: auto !important;
+    min-width: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
     border-radius: 0 !important;
     z-index: 0 !important;
-    overflow: hidden !important;
 }
 .character_select.card-feed-item > .avatar img {
     display: block !important;
     width: 100% !important;
-    height: 100% !important;
-    object-fit: cover !important;
-    object-position: center center !important;
+    height: auto !important;
     border-radius: 0 !important;
     border: none !important;
     outline: none !important;
@@ -227,11 +243,10 @@
 
 /* 底部文字区：标签（上）→ 名字 → 备注（下） */
 .character_select.card-feed-item .character_select_container {
-    position: absolute !important;
-    left: 0 !important;
-    right: 0 !important;
-    bottom: 0 !important;
-    top: auto !important;
+    grid-column: 1 / 2 !important;
+    grid-row: 1 / 2 !important;
+    align-self: end !important;
+    justify-self: stretch !important;
     width: 100% !important;
     min-width: 0 !important;
     margin: 0 !important;
