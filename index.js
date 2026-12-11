@@ -38,6 +38,13 @@
  *      抽屉”，把角色面板关掉、跳回聊天界面；
  *   3. 卡片右上角小铅笔默认完全隐形（opacity:0），仅在按下（:active）或键盘聚焦
  *      （:focus-visible）时显示。
+ *
+ * v2.9.0：
+ *   1. 顶部去掉“热切换区”（收藏头像/收藏提示文字）和固定按钮，把“角色列表”图标与
+ *      “林复”当前角色名、导入/外链导入按钮放成同一行；
+ *   2. 导入 / 外链导入只保留图标，去掉按钮底色、边框；
+ *   3. 角色卡去掉最外圈边框与底色，只保留图片本体；
+ *   4. 两列卡片间距收紧（列/行 8px），更接近小红书卡片密度。
  */
 
 import {
@@ -59,7 +66,7 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
-const VERSION = '2.8.0';
+const VERSION = '2.9.0';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
@@ -184,11 +191,20 @@ function disableNativeGrid() {
 /* 顶部：新增搜索框；只保留 导入角色卡 + 外链导入，其余按钮收进“更多”。
    布局：林复（当前角色名）和 导入/外链 放在同一排，搜索框移到这排下面。 */
 function buildHeader() {
-    // 1) 把“林复”（当前角色名）挪到按钮栏最前面，与 导入角色卡/外链导入 同一排
+    // 1) 把“角色列表”图标和“林复”（当前角色名）挪到按钮栏最前面，与 导入角色卡/外链导入 同一排；
+    //    同时隐藏顶部原来的“热切换区”（收藏头像 / “收藏角色…”提示文字），让“林复”这行升到最顶部。
     const selectedCh = document.getElementById('rm_button_selected_ch');
     const buttonBar = document.getElementById('rm_button_bar');
+    const listBtn = document.getElementById('rm_button_characters');
     if (selectedCh && buttonBar && selectedCh.parentElement !== buttonBar) {
         buttonBar.prepend(selectedCh);
+    }
+    if (listBtn && buttonBar && listBtn.parentElement !== buttonBar) {
+        buttonBar.prepend(listBtn);
+    }
+    const topSwap = document.getElementById('CharListButtonAndHotSwaps');
+    if (topSwap) {
+        forceInline(topSwap, { display: 'none' });
     }
 
     // 2) 搜索框：放在按钮栏下方，按角色名 / 标签搜索
@@ -318,15 +334,6 @@ function applySearch(query) {
 /* ------------------------------------------------------------------ *
  * 卡片重构渲染（v2.5.0 核心）
  * ------------------------------------------------------------------ */
-/* 读酒馆主题变量（拿不到就用兜底值） */
-function themeVar(name, fallback) {
-    try {
-        const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-        if (v) return v;
-    } catch (e) { /* ignore */ }
-    return fallback;
-}
-
 /* 用 inline + !important 强写样式：优先级最高，任何主题 / 其它扩展都盖不过 */
 function forceInline(el, styles) {
     if (!el) return;
@@ -411,10 +418,8 @@ function buildCcgCard(chid) {
 }
 
 function styleCcgCard(card, media, img, overlay) {
-    const borderColor = themeVar('--SmartThemeBorderColor', 'rgba(255,255,255,0.12)');
-    const tintColor = themeVar('--SmartThemeBlurTintColor', 'rgba(255,255,255,0.04)');
-
     // 卡片本体：普通块，高度完全由图片决定（文字是叠在图片上的绝对层，不占高度）
+    // 外圈不做边框 / 底色，只保留图片本身的圆角，视觉上就是“一张图”。
     forceInline(card, {
         display: 'block',
         position: 'relative',
@@ -427,8 +432,8 @@ function styleCcgCard(card, media, img, overlay) {
         overflow: 'hidden',
         borderRadius: '14px',
         boxSizing: 'border-box',
-        border: '1px solid ' + borderColor,
-        background: tintColor,
+        border: 'none',
+        background: 'transparent',
         cursor: 'pointer',
     });
 
@@ -507,15 +512,15 @@ function renderCards() {
         display: 'grid',
         gridTemplateColumns: 'repeat(2, minmax(0px, 1fr))',
         gridAutoRows: 'auto',
-        columnGap: '14px',
-        rowGap: '14px',
+        columnGap: '8px',
+        rowGap: '8px',
         alignItems: 'start',
         alignContent: 'start',
         justifyContent: 'start',
         width: '100%',
         minWidth: '0',
         margin: '0',
-        padding: '12px',
+        padding: '8px',
         boxSizing: 'border-box',
     });
 
