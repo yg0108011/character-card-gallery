@@ -170,9 +170,11 @@
     font-size: var(--mainFontSize) !important;
 }
 
-/* 酒馆原生功能按钮行 + 原生搜索栏：不显示（已收纳/替换） */
+/* 酒馆原生功能按钮行 + 原生搜索栏 + 收藏/群聊/标签筛选条：不显示 */
+/* （收藏/群聊/标签那排会跟新搜索框重复，且在小屏上容易重叠） */
 #rm_button_bar,
-#form_character_search_form {
+#form_character_search_form,
+.rm_tag_controls {
     display: none !important;
 }
 
@@ -226,6 +228,12 @@
 }
 .character_select.card-feed-item:hover {
     transform: translateY(-2px) !important;
+    background: transparent !important;
+    background-color: transparent !important;
+}
+.character_select.card-feed-item.is_fav > .avatar {
+    outline: none !important;
+    box-shadow: none !important;
 }
 
 /* 背景大图 = 角色头像 */
@@ -243,7 +251,11 @@
     width: 100% !important;
     height: 100% !important;
     object-fit: cover !important;
+    object-position: center center !important;
     border-radius: 0 !important;
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
 }
 
 /* 底部文字区：标签（上）→ 名字 → 备注（下） */
