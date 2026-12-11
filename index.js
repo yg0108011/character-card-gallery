@@ -26,6 +26,7 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
+const VERSION = '1.8.0';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
@@ -122,9 +123,17 @@ function disableNativeGrid() {
     }
 }
 
-/* 顶部：新增搜索框；只保留 导入角色卡 + 外链导入，其余按钮收进“更多”。 */
+/* 顶部：新增搜索框；只保留 导入角色卡 + 外链导入，其余按钮收进“更多”。
+   布局：林复（当前角色名）和 导入/外链 放在同一排，搜索框移到这排下面。 */
 function buildHeader() {
-    // 1) 搜索框：放在酒馆按钮（当前角色名）上方，按角色名 / 标签搜索
+    // 1) 把“林复”（当前角色名）挪到按钮栏最前面，与 导入角色卡/外链导入 同一排
+    const selectedCh = document.getElementById('rm_button_selected_ch');
+    const buttonBar = document.getElementById('rm_button_bar');
+    if (selectedCh && buttonBar && selectedCh.parentElement !== buttonBar) {
+        buttonBar.prepend(selectedCh);
+    }
+
+    // 2) 搜索框：放在按钮栏下方，按角色名 / 标签搜索
     if (!$('#card-feed-search').length) {
         const wrap = $('<div>', { id: 'card-feed-search', class: 'card-feed-search' });
         const input = $('<input>', {
@@ -137,7 +146,7 @@ function buildHeader() {
             title: '清空搜索',
         });
         wrap.append(input, clear);
-        wrap.insertBefore($('#rm_button_selected_ch'));
+        wrap.insertAfter('#rm_button_bar');
 
         input.on('input', function () {
             const value = String(this.value);
@@ -160,7 +169,7 @@ function buildHeader() {
         });
     }
 
-    // 2) “更多”按钮：只保留 导入角色卡 + 外链导入，其余按钮收进菜单
+    // 3) “更多”按钮：只保留 导入角色卡 + 外链导入，其余按钮收进菜单
     if (!$('#card-feed-menu-btn').length) {
         const btn = $('<button>', {
             id: 'card-feed-menu-btn',
@@ -454,6 +463,86 @@ function ensureLargePageSize() {
 }
 
 /* ------------------------------------------------------------------ *
+ * 诊断：测量关键元素与卡片尺寸，便于在手机端排查显示问题
+ * ------------------------------------------------------------------ */
+function runDiagnostics() {
+    const lines = [];
+    let problem = false;
+    const add = (label, value, isProblem) => {
+        lines.push(label + ': ' + value);
+        if (isProblem) problem = true;
+    };
+
+    const gridOn = document.body.classList.contains('charListGrid');
+    add('原生网格', gridOn ? '开' : '关', gridOn);
+
+    const required = [
+        'rm_characters_block', 'rm_print_characters_block', 'rm_button_bar',
+        'rm_button_selected_ch', 'character_import_button', 'external_import_button',
+    ];
+    const missing = required.filter(id => !document.getElementById(id));
+    add('缺元素', missing.length ? missing.join(',') : '无', missing.length > 0);
+
+    const listBlock = document.getElementById('rm_print_characters_block');
+    if (listBlock) {
+        const lcs = getComputedStyle(listBlock);
+        const cols = String(lcs.gridTemplateColumns || '').split(' ').filter(Boolean).length;
+        add('列表', lcs.display + (cols ? '·' + cols + '列' : ''), lcs.display !== 'grid');
+
+        const card = listBlock.querySelector('.character_select');
+        if (card) {
+            const r = card.getBoundingClientRect();
+            add('卡片', Math.round(r.width) + '×' + Math.round(r.height), r.width <= 0 || r.height <= 0);
+
+            const img = card.querySelector('.avatar img');
+            if (img) {
+                const ir = img.getBoundingClientRect();
+                add('头像', Math.round(ir.width) + '×' + Math.round(ir.height), ir.width <= 0 || ir.height <= 0);
+            } else {
+                add('头像', '缺失', true);
+            }
+
+            const name = card.querySelector('.ch_name');
+            if (name) {
+                const nr = name.getBoundingClientRect();
+                add('名字', nr.height > 0 ? '可见' : '隐藏', nr.height <= 0);
+            }
+        }
+    }
+
+    const decorated = document.querySelectorAll('#rm_print_characters_block .character_select.card-feed-item').length;
+    add('已装饰', decorated + '张', decorated === 0);
+
+    return { lines, problem };
+}
+
+function showDiag(msg, isError, durationMs) {
+    try {
+        document.getElementById('ccg-diag-banner')?.remove();
+        const el = document.createElement('div');
+        el.id = 'ccg-diag-banner';
+        el.textContent = msg;
+        el.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:999999;text-align:left;padding:8px 12px;font-size:12px;line-height:1.5;color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.45);background:' + (isError ? 'rgba(217,48,37,.96)' : 'rgba(26,156,110,.96)') + ';word-break:break-all;';
+        el.title = '点击关闭';
+        el.addEventListener('click', () => el.remove());
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), durationMs || (isError ? 25000 : 8000));
+    } catch (e) { /* ignore */ }
+}
+
+function showDiagnosticsBanner() {
+    let result;
+    try {
+        result = runDiagnostics();
+    } catch (e) {
+        showDiag('⚠️ 诊断失败｜' + String((e && e.message) || e), true, 25000);
+        return;
+    }
+    const prefix = result.problem ? '⚠️ ' : '✅ ';
+    showDiag(prefix + '角色卡画廊 v' + VERSION + '｜' + result.lines.join('｜'), result.problem, result.problem ? 25000 : 8000);
+}
+
+/* ------------------------------------------------------------------ *
  * 启动
  * ------------------------------------------------------------------ */
 jQuery(() => {
@@ -481,11 +570,14 @@ jQuery(() => {
     // 4) 立即美化一次角色卡（隐藏版本号、加大卡片、加编辑按钮）
     safe('卡片美化', decorateCards);
 
-    // 5) 角色列表每次重绘后自动重新美化
+    // 5) 角色列表每次重绘后自动重新美化，并跑一次诊断
+    let diagTimer = null;
     safe('重绘监听', () => {
         eventSource.on(event_types.CHARACTER_PAGE_LOADED, () => {
             disableNativeGrid();
             decorateCards();
+            clearTimeout(diagTimer);
+            diagTimer = setTimeout(showDiagnosticsBanner, 800);
         });
     });
 
@@ -511,20 +603,9 @@ jQuery(() => {
         }
     });
 
-    // 诊断横幅
-    const showDiag = (msg, isError) => {
-        try {
-            const el = document.createElement('div');
-            el.textContent = msg;
-            el.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:999999;text-align:center;padding:8px 10px;font-size:14px;line-height:1.5;color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.45);background:' + (isError ? '#d93025' : '#1a9c6e') + ';';
-            document.body.appendChild(el);
-            setTimeout(() => el.remove(), isError ? 15000 : 4000);
-        } catch (e) { /* ignore */ }
-    };
-
+    // 8) 先报错误（若有），再显示诊断条
     if (errors.length) {
-        showDiag('⚠️ 角色卡画廊部分功能出错｜' + errors[0], true);
-    } else {
-        showDiag('✅ 角色卡画廊已加载');
+        showDiag('⚠️ 角色卡画廊部分功能出错｜' + errors[0], true, 25000);
     }
+    setTimeout(showDiagnosticsBanner, 1200);
 });

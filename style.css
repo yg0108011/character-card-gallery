@@ -21,12 +21,13 @@
     display: inline-flex !important;
     align-items: center !important;
     max-width: 100% !important;
+    min-width: 0 !important;
     padding: 2px 4px !important;
     border: none !important;
     outline: none !important;
     background: transparent !important;
     cursor: pointer !important;
-    flex: 0 0 auto !important;
+    flex: 1 1 auto !important;
     opacity: 1 !important;
 }
 #rm_button_selected_ch h2 {
@@ -42,12 +43,14 @@
     background: transparent !important;
 }
 
-/* 搜索框 */
+/* 搜索框（放在按钮栏下方） */
 #card-feed-search {
-    flex: 1 1 100% !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
     display: flex !important;
     align-items: center !important;
     gap: 6px !important;
+    margin-top: 6px !important;
     padding: 5px 12px !important;
     border-radius: 999px !important;
     border: 1px solid var(--SmartThemeBorderColor) !important;
