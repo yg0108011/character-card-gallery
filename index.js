@@ -8,6 +8,14 @@
  *   4. 把角色卡改成两列大图卡片：完整展示角色头像，底部依次为 标签 / 名字 / 备注，
  *      右上角有一个悬浮时出现的隐形编辑按钮，可编辑标签、备注；
  *   5. 颜色、字体、字号全部使用酒馆主题变量，跟随酒馆美化。
+ *
+ * v2.5.0 重构说明：
+ *   此前多次尝试“给 ST 原生 .character_select 卡片加 CSS/!important/inline 样式”都失败，
+ *   实测有另一张更高优先级的样式表（高度怀疑“安卓宿主/酒馆助手”）在覆盖卡片的
+ *   margin/padding/height，导致卡片被压扁、头像互相重叠。
+ *   本版彻底不再给原生卡“套样式”，而是把每张原生卡的内容重建成全新的
+ *   ccg-* DOM 节点（ccg-card / ccg-media / ccg-img / ccg-body），用 inline + !important
+ *   只布局这些自有节点。其它扩展只认识 ST 的类名，不会碰 ccg-*，从根源上消除冲突。
  */
 
 import {
@@ -18,6 +26,9 @@ import {
     printCharacters,
     select_selected_character,
     setCharacterId,
+    selectCharacterById,
+    setActiveCharacter,
+    setActiveGroup,
 } from '../../../../script.js';
 import { extension_settings } from '../../../../scripts/extensions.js';
 import { tags, tag_map } from '../../../../scripts/tags.js';
@@ -26,7 +37,7 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
-const VERSION = '2.4.0';
+const VERSION = '2.5.0';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
@@ -251,64 +262,25 @@ function applySearch(query) {
     currentQuery = query || '';
     const q = currentQuery.trim().toLowerCase();
 
-    $('#rm_print_characters_block .character_select').each(function () {
-        const card = $(this);
-        const chid = Number(card.attr('data-chid'));
+    document.querySelectorAll('#rm_print_characters_block .ccg-card').forEach((card) => {
+        const chid = Number(card.getAttribute('data-chid'));
         const character = characters[chid];
         if (!character) return;
 
-        if (!q) {
-            card.removeClass('card-feed-search-hide');
-            return;
+        let show = true;
+        if (q) {
+            const name = String(character.name || '').toLowerCase();
+            const tagNames = getTagsForCharacter(chid).map(t => String(t.name || '').toLowerCase());
+            show = name.includes(q) || tagNames.some(n => n.includes(q));
         }
 
-        const name = String(character.name || '').toLowerCase();
-        const tagNames = getTagsForCharacter(chid).map(t => String(t.name || '').toLowerCase());
-        const matched = name.includes(q) || tagNames.some(n => n.includes(q));
-        card.toggleClass('card-feed-search-hide', !matched);
+        card.style.setProperty('display', show ? 'flex' : 'none', 'important');
     });
 }
 
 /* ------------------------------------------------------------------ *
- * 卡片装饰
+ * 卡片重构渲染（v2.5.0 核心）
  * ------------------------------------------------------------------ */
-function ensureCardNote(card) {
-    const chid = Number(card.attr('data-chid'));
-    const character = characters[chid];
-    const noteEl = card.find('.ch_description');
-    if (!character || !noteEl.length) {
-        card.removeClass('card-feed-has-note');
-        return;
-    }
-    const note = getNote(character).trim();
-    if (note) {
-        noteEl.text(note);
-        card.addClass('card-feed-has-note');
-    } else {
-        noteEl.text('');
-        card.removeClass('card-feed-has-note');
-    }
-}
-
-function ensureEditButton(card) {
-    if (card.find('.card-feed-edit').length) return;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'card-feed-edit fa-solid fa-pen';
-    btn.title = '编辑标签 / 备注';
-    btn.setAttribute('aria-label', '编辑标签 / 备注');
-    btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        e.preventDefault();
-        const chid = Number(card.attr('data-chid'));
-        openEditDialog(chid);
-    });
-    // 编辑按钮放在名字同一排（正常流），不使用绝对定位
-    const nameBlock = card.find('.character_name_block');
-    if (nameBlock.length) nameBlock.append(btn);
-    else card[0].appendChild(btn);
-}
-
 /* 读酒馆主题变量（拿不到就用兜底值） */
 function themeVar(name, fallback) {
     try {
@@ -326,18 +298,154 @@ function forceInline(el, styles) {
     }
 }
 
-/* 重构版卡片渲染：显示布局完全由 JS 用 inline + !important 接管。
-   不再依赖外部 CSS 类，彻底避免与主题 / 其它扩展的样式冲突导致堆叠。
-   图片用“正常流 + 像素高度 + object-fit:contain”，完整显示、不裁切、不变形。 */
+/* 构建一张全新的角色卡（只用 ccg-* 自有类，其它扩展不认识、不会覆盖） */
+function buildCcgCard(chid) {
+    const character = characters[chid];
+    if (!character) return null;
+
+    const card = document.createElement('div');
+    card.className = 'ccg-card';
+    card.setAttribute('data-chid', String(chid));
+    card.setAttribute('role', 'button');
+    card.setAttribute('tabindex', '0');
+
+    const media = document.createElement('div');
+    media.className = 'ccg-media';
+
+    const img = document.createElement('img');
+    img.className = 'ccg-img';
+    img.src = getFullAvatarUrl(character) || '';
+    img.alt = String(character.name || '');
+    img.decoding = 'async';
+    media.appendChild(img);
+
+    const body = document.createElement('div');
+    body.className = 'ccg-body';
+
+    const tagList = getTagsForCharacter(chid);
+    if (tagList.length) {
+        const tagEl = document.createElement('div');
+        tagEl.className = 'ccg-tags';
+        tagEl.textContent = tagList.map(t => t.name).join(' · ');
+        body.appendChild(tagEl);
+    }
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'ccg-name';
+    nameEl.textContent = String(character.name || '');
+    body.appendChild(nameEl);
+
+    const note = getNote(character).trim();
+    if (note) {
+        const noteEl = document.createElement('div');
+        noteEl.className = 'ccg-note';
+        noteEl.textContent = note;
+        body.appendChild(noteEl);
+    }
+
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'ccg-edit fa-solid fa-pen';
+    edit.title = '编辑标签 / 备注';
+    edit.setAttribute('aria-label', '编辑标签 / 备注');
+
+    card.append(media, body, edit);
+    styleCcgCard(card, media, img, body);
+    return card;
+}
+
+function styleCcgCard(card, media, img, body) {
+    const borderColor = themeVar('--SmartThemeBorderColor', 'rgba(255,255,255,0.12)');
+    const tintColor = themeVar('--SmartThemeBlurTintColor', 'rgba(255,255,255,0.04)');
+
+    // 卡片本体：纵向普通流，高度由图片 + 文字内容决定，绝不固定、绝不裁切
+    forceInline(card, {
+        display: 'flex',
+        flexDirection: 'column',
+        position: 'relative',
+        width: '100%',
+        minWidth: '0',
+        maxWidth: '100%',
+        height: 'auto',
+        margin: '0',
+        padding: '0',
+        overflow: 'hidden',
+        borderRadius: '14px',
+        boxSizing: 'border-box',
+        border: '1px solid ' + borderColor,
+        background: tintColor,
+        cursor: 'pointer',
+    });
+
+    forceInline(media, {
+        display: 'block',
+        position: 'relative',
+        width: '100%',
+        height: 'auto',
+        margin: '0',
+        padding: '0',
+        overflow: 'hidden',
+        background: 'transparent',
+    });
+
+    // 图片：宽度撑满列宽，高度按原始比例自动展开 → 完整显示、不裁切、不变形
+    forceInline(img, {
+        display: 'block',
+        width: '100%',
+        height: 'auto',
+        maxWidth: '100%',
+        minWidth: '0',
+        margin: '0',
+        padding: '0',
+        border: 'none',
+        outline: 'none',
+        boxShadow: 'none',
+        background: 'transparent',
+        objectFit: 'contain',
+        objectPosition: 'center top',
+    });
+
+    forceInline(body, {
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'stretch',
+        width: '100%',
+        minWidth: '0',
+        maxWidth: '100%',
+        margin: '0',
+        padding: '8px 10px 10px 10px',
+        boxSizing: 'border-box',
+        background: 'transparent',
+    });
+}
+
+/* 把 ST 原生渲染出来的 .character_select 卡全部替换成 ccg-* 卡 */
 function renderCards() {
     const block = document.getElementById('rm_print_characters_block');
     if (!block) return;
 
-    const borderColor = themeVar('--SmartThemeBorderColor', 'transparent');
-    const tintColor = themeVar('--SmartThemeBlurTintColor', 'rgba(255,255,255,0.04)');
+    const stCards = Array.from(block.querySelectorAll('.character_select'));
+    if (!stCards.length) return; // 没有原生卡需要转换（避免与自身 DOM 变更形成死循环）
 
-    // 1) 网格容器：两列、行高由内容决定、顶部对齐、可滚动
+    // 非角色块（空状态/返回块/群聊块等）原样保留，追加到网格后面
+    const extras = Array.from(block.children).filter(el => !el.classList.contains('character_select'));
+
+    // 让列表块回到“可滚动块”形态，把网格交给我们自己的 .ccg-grid
     forceInline(block, {
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'stretch',
+        height: '100%',
+        minHeight: '0',
+        overflowY: 'auto',
+        padding: '0',
+        margin: '0',
+        boxSizing: 'border-box',
+    });
+
+    const grid = document.createElement('div');
+    grid.className = 'ccg-grid';
+    forceInline(grid, {
         display: 'grid',
         gridTemplateColumns: 'repeat(2, minmax(0px, 1fr))',
         gridAutoRows: 'auto',
@@ -346,135 +454,21 @@ function renderCards() {
         alignItems: 'start',
         alignContent: 'start',
         justifyContent: 'start',
+        width: '100%',
+        minWidth: '0',
+        margin: '0',
         padding: '12px',
         boxSizing: 'border-box',
-        overflow: 'auto',
     });
 
-    const cards = block.querySelectorAll('.character_select');
-    const fallbackW = Math.max(120, (block.clientWidth || 340) / 2 - 20);
+    for (const st of stCards) {
+        const chid = Number(st.getAttribute('data-chid') || st.dataset.chid);
+        const card = buildCcgCard(chid);
+        if (card) grid.appendChild(card);
+    }
 
-    cards.forEach((el) => {
-        const card = $(el);
-        card.addClass('card-feed-item');
-        // 去掉原生 flex 布局类，避免“左图右文”旧结构干扰
-        card.removeClass('entity_block flex-container wide100p alignitemsflexstart');
-
-        ensureCardNote(card);
-        ensureEditButton(card);
-
-        const chid = Number(card.attr('data-chid'));
-        const character = characters[chid];
-        const full = getFullAvatarUrl(character);
-        const img = card.find('.avatar img');
-        if (full && img.length && img.attr('src') !== full) {
-            img.attr('src', full);
-            img.removeAttr('loading');
-            img.attr('decoding', 'async');
-        }
-
-        const w = el.clientWidth || fallbackW;
-        const px = Math.round(w * 1.5) + 'px';
-
-        // 2) 卡片本体：普通块，宽度撑满网格列，高度由内容决定
-        forceInline(el, {
-            display: 'block',
-            position: 'relative',
-            width: '100%',
-            minWidth: '0',
-            maxWidth: '100%',
-            height: 'auto',
-            margin: '0',
-            padding: '0',
-            overflow: 'hidden',
-            borderRadius: '14px',
-            boxSizing: 'border-box',
-            border: '1px solid ' + borderColor,
-            background: tintColor,
-        });
-
-        // 3) 头像容器：普通块
-        const av = el.querySelector('.avatar');
-        if (av) {
-            forceInline(av, {
-                display: 'block',
-                position: 'relative',
-                width: '100%',
-                height: 'auto',
-                minWidth: '0',
-                maxWidth: '100%',
-                flex: 'none',
-                margin: '0',
-                padding: '0',
-                overflow: 'hidden',
-                borderRadius: '0',
-                border: 'none',
-                outline: 'none',
-                boxShadow: 'none',
-                background: 'transparent',
-            });
-        }
-
-        // 4) 图片：正常流 + 像素高度 + contain，完整显示、不裁切、不变形
-        if (img.length) {
-            forceInline(img[0], {
-                display: 'block',
-                position: 'static',
-                width: '100%',
-                height: px,
-                maxWidth: '100%',
-                minWidth: '0',
-                margin: '0',
-                padding: '0',
-                objectFit: 'contain',
-                objectPosition: 'center top',
-                border: 'none',
-                outline: 'none',
-                boxShadow: 'none',
-                borderRadius: '0',
-                background: 'transparent',
-            });
-        }
-
-        // 5) 文字区：纵向排布，顺序为 标签 → 名字 → 备注（由 CSS order 控制）
-        const cont = el.querySelector('.character_select_container');
-        if (cont) {
-            forceInline(cont, {
-                display: 'flex',
-                flexDirection: 'column',
-                flexWrap: 'nowrap',
-                alignItems: 'stretch',
-                width: '100%',
-                minWidth: '0',
-                maxWidth: '100%',
-                margin: '0',
-                padding: '8px 10px 10px 10px',
-                boxSizing: 'border-box',
-                background: 'transparent',
-            });
-        }
-    });
-
+    block.replaceChildren(grid, ...extras);
     applySearch(currentQuery);
-
-    // 布局稳定后再补一次图片高度（图片加载 / 初次挂载可能尚未完成）
-    requestAnimationFrame(refreshImgHeights);
-    setTimeout(refreshImgHeights, 200);
-}
-
-/* 只重算图片像素高度（转屏 / 列宽变化时使用） */
-function refreshImgHeights() {
-    const block = document.getElementById('rm_print_characters_block');
-    if (!block) return;
-    const fallbackW = Math.max(120, (block.clientWidth || 340) / 2 - 20);
-    block.querySelectorAll('.character_select.card-feed-item').forEach((el) => {
-        const img = el.querySelector('.avatar img');
-        if (!img) return;
-        const w = el.clientWidth || fallbackW;
-        if (w > 0) {
-            img.style.setProperty('height', Math.round(w * 1.5) + 'px', 'important');
-        }
-    });
 }
 
 /* ------------------------------------------------------------------ *
@@ -642,12 +636,21 @@ function runDiagnostics() {
         return props.map(p => p + '=' + (s[p] || '')).join('  ');
     };
 
-    const charBlock = document.getElementById('rm_characters_block');
-    const panelVisible = Boolean(charBlock && charBlock.offsetWidth > 0 && charBlock.offsetHeight > 0);
-    add('面板可见性', panelVisible ? '可见（可测量尺寸）' : '隐藏（测不到尺寸/重叠）', !panelVisible);
+    const block = document.getElementById('rm_print_characters_block');
+    const grid = block ? block.querySelector('.ccg-grid') : null;
+    const cards = grid ? Array.from(grid.querySelectorAll('.ccg-card')) : [];
+    const visible = cards.filter(c => {
+        const r = c.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+    });
+    const listVisible = visible.length > 0;
 
-    const gridOn = document.body.classList.contains('charListGrid');
-    add('原生网格', gridOn ? '开（异常）' : '关（正常）', gridOn);
+    add('列表可见性', listVisible ? '可见（已采到卡片真实尺寸）' : '隐藏/未渲染（测不到尺寸）', !listVisible);
+
+    const nativeCards = block ? block.querySelectorAll('.character_select').length : 0;
+    add('未接管原生卡', nativeCards ? nativeCards + ' 张（异常：重构未生效）' : '0 张（正常）', nativeCards > 0);
+
+    add('原生网格', document.body.classList.contains('charListGrid') ? '开（异常）' : '关（正常）', document.body.classList.contains('charListGrid'));
 
     const required = [
         'rm_characters_block', 'rm_print_characters_block', 'rm_button_bar',
@@ -656,83 +659,69 @@ function runDiagnostics() {
     const missing = required.filter(id => !document.getElementById(id));
     add('缺少元素', missing.length ? missing.join(',') : '无', missing.length > 0);
 
-    const listBlock = document.getElementById('rm_print_characters_block');
-    if (listBlock) {
-        add('列表CSS', css(listBlock, ['display', 'gridTemplateColumns', 'gridAutoRows', 'gap', 'alignItems', 'alignContent', 'padding', 'overflow']), false);
-        add('列表尺寸', listBlock.offsetWidth + '×' + listBlock.offsetHeight, false);
+    if (grid) {
+        add('网格CSS', css(grid, ['display', 'gridTemplateColumns', 'gridAutoRows', 'gap', 'alignItems', 'alignContent', 'padding']), false);
+        add('网格尺寸', grid.offsetWidth + '×' + grid.offsetHeight, false);
+    }
 
-        const cards = Array.from(listBlock.querySelectorAll('.character_select'));
-        const visible = [];
-        for (const c of cards) {
-            const r = c.getBoundingClientRect();
-            if (r.width > 0 && r.height > 0) visible.push({ el: c, r });
+    add('卡片总数', cards.length + ' 张', cards.length === 0);
+    add('可见卡片', visible.length + ' / ' + cards.length + ' 张', cards.length > 0 && visible.length === 0);
+
+    // 重叠详情：列出哪些卡片在互相重叠
+    const overlaps = [];
+    for (let i = 0; i < visible.length; i++) {
+        for (let j = i + 1; j < visible.length; j++) {
+            const a = visible[i].getBoundingClientRect();
+            const b = visible[j].getBoundingClientRect();
+            const ix = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+            const iy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+            if (ix > 2 && iy > 2) overlaps.push({ i, j, ix, iy });
         }
-        add('可见卡片', visible.length + ' / ' + cards.length + ' 张', visible.length === 0);
+    }
+    add('卡片重叠', overlaps.length ? overlaps.length + ' 对（异常）' : '无重叠（正常）', overlaps.length > 0);
+    for (const o of overlaps.slice(0, 10)) {
+        const ni = visible[o.i].querySelector('.ccg-name')?.textContent || ('卡' + (o.i + 1));
+        const nj = visible[o.j].querySelector('.ccg-name')?.textContent || ('卡' + (o.j + 1));
+        add('  重叠对', ni + ' ↔ ' + nj + '：重叠 ' + Math.round(o.ix) + '×' + Math.round(o.iy) + 'px', true);
+    }
 
-        // 重叠详情：列出哪些卡片在互相重叠
-        const overlaps = [];
-        for (let i = 0; i < visible.length; i++) {
-            for (let j = i + 1; j < visible.length; j++) {
-                const a = visible[i].r;
-                const b = visible[j].r;
-                const ix = Math.min(a.right, b.right) - Math.max(a.left, b.left);
-                const iy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-                if (ix > 2 && iy > 2) overlaps.push({ i, j, ix, iy, a, b });
-            }
+    if (visible.length) {
+        const first = visible[0];
+        const r = first.getBoundingClientRect();
+        add('首卡CSS', css(first, ['display', 'flexDirection', 'position', 'width', 'height', 'overflow', 'margin', 'padding', 'border', 'boxSizing']), false);
+        add('首卡尺寸', Math.round(r.width) + '×' + Math.round(r.height), false);
+
+        const img = first.querySelector('.ccg-img');
+        if (img) {
+            add('图片CSS', css(img, ['display', 'width', 'height', 'maxWidth', 'objectFit', 'objectPosition', 'border', 'boxShadow']), false);
+            add('图片自然尺寸', (img.naturalWidth || '?') + '×' + (img.naturalHeight || '?'), false);
+            const ir = img.getBoundingClientRect();
+            add('图片渲染尺寸', Math.round(ir.width) + '×' + Math.round(ir.height), ir.width <= 0 || ir.height <= 0);
+            const src = img.getAttribute('src') || '';
+            add('图片来源', src.indexOf('/characters/') === 0 ? '原始大图' : (src ? '非原图' : '无src'), false);
+        } else {
+            add('头像图片', '缺失', true);
         }
-        add('卡片重叠', overlaps.length ? overlaps.length + ' 对（异常）' : '无重叠（正常）', overlaps.length > 0);
-        for (const o of overlaps.slice(0, 10)) {
-            const ni = o.a.el.querySelector('.ch_name')?.textContent || ('卡' + (o.i + 1));
-            const nj = o.b.el.querySelector('.ch_name')?.textContent || ('卡' + (o.j + 1));
-            add('  重叠对', ni + ' ↔ ' + nj + '：重叠 ' + Math.round(o.ix) + '×' + Math.round(o.iy) + 'px', true);
-        }
 
-        if (visible.length) {
-            const first = visible[0].el;
-            const r = visible[0].r;
-            add('首卡CSS', css(first, ['display', 'position', 'width', 'height', 'overflow', 'margin', 'padding', 'border', 'boxSizing']), false);
-            add('首卡尺寸', Math.round(r.width) + '×' + Math.round(r.height), false);
+        const body = first.querySelector('.ccg-body');
+        add('文字区CSS', css(body, ['display', 'flexDirection', 'width', 'padding', 'boxSizing']), false);
 
-            const av = first.querySelector(':scope > .avatar') || first.querySelector('.avatar');
-            add('头像CSS', css(av, ['display', 'position', 'width', 'height', 'paddingTop', 'overflow']), false);
-            if (av) {
-                const ar = av.getBoundingClientRect();
-                add('头像尺寸', Math.round(ar.width) + '×' + Math.round(ar.height), ar.width <= 0 || ar.height <= 0);
-            }
-
-            const img = first.querySelector('.avatar img');
-            if (img) {
-                add('图片CSS', css(img, ['display', 'position', 'width', 'height', 'objectFit', 'objectPosition']), false);
-                add('图片自然尺寸', (img.naturalWidth || '?') + '×' + (img.naturalHeight || '?'), false);
-                const ir = img.getBoundingClientRect();
-                add('图片渲染尺寸', Math.round(ir.width) + '×' + Math.round(ir.height), ir.width <= 0 || ir.height <= 0);
-                const src = img.getAttribute('src') || '';
-                add('图片来源', src.indexOf('/characters/') === 0 ? '原始大图' : (src ? '缩略图' : '无src'), false);
-            } else {
-                add('头像图片', '缺失', true);
-            }
-
-            const cont = first.querySelector('.character_select_container');
-            add('文字区CSS', css(cont, ['display', 'flexDirection', 'flexWrap', 'width', 'position', 'padding', 'boxSizing']), false);
-
-            // 前 6 张卡片的绝对坐标，便于判断行高是否等于卡片高度
-            for (let i = 0; i < Math.min(6, visible.length); i++) {
-                const c = visible[i];
-                const name = c.el.querySelector('.ch_name')?.textContent || ('卡' + (i + 1));
-                add('卡片' + (i + 1) + '坐标', name + ' top=' + Math.round(c.r.top) + ' left=' + Math.round(c.r.left) + ' ' + Math.round(c.r.width) + '×' + Math.round(c.r.height), false);
-            }
+        // 前 6 张卡片的绝对坐标，便于判断行高是否等于卡片高度
+        for (let i = 0; i < Math.min(6, visible.length); i++) {
+            const c = visible[i];
+            const rr = c.getBoundingClientRect();
+            const name = c.querySelector('.ccg-name')?.textContent || ('卡' + (i + 1));
+            add('卡片' + (i + 1) + '坐标', name + ' top=' + Math.round(rr.top) + ' left=' + Math.round(rr.left) + ' ' + Math.round(rr.width) + '×' + Math.round(rr.height), false);
         }
     }
 
-    const decorated = document.querySelectorAll('#rm_print_characters_block .character_select.card-feed-item').length;
-    add('已美化卡片', decorated + ' 张', decorated === 0);
+    add('已重构卡片', document.querySelectorAll('#rm_print_characters_block .ccg-card').length + ' 张', false);
 
-    return { lines, problem, panelVisible };
+    return { lines, problem, listVisible };
 }
 
 /* ------------------------------------------------------------------ *
  * 扩展程序面板：把插件名和“诊断”按钮注入到「扩展程序」设置面板
- * （和酒馆助手等第三方扩展一样，显示在扩展程序设置里）
  * ------------------------------------------------------------------ */
 function injectSettingsPanel() {
     if (document.getElementById('ccg-settings-panel')) return true;
@@ -777,7 +766,7 @@ function renderDiagnosticReport() {
     let use = live;
     let note = '';
     // 扩展页里角色面板是隐藏的，尺寸/重叠测不到 → 回退到最近一次在角色页捕获的数据
-    if (!live.panelVisible && diagSnapshot) {
+    if (!live.listVisible && diagSnapshot) {
         use = { lines: diagSnapshot.lines, problem: diagSnapshot.problem };
         note = '（角色面板当前隐藏，下面是最近一次在角色页捕获的数据：' + diagSnapshot.time.toLocaleTimeString() + '）';
     }
@@ -794,8 +783,8 @@ function renderDiagnosticReport() {
 function captureDiagnostics() {
     try {
         const r = runDiagnostics();
-        // 只在“面板可见”时更新快照，避免启动/切页时把可用的测量结果覆盖成“0×0”
-        if (r.panelVisible || !diagSnapshot) {
+        // 只在“列表真实可见”时更新快照，避免把可用结果覆盖成“0×0”
+        if (r.listVisible || !diagSnapshot) {
             diagSnapshot = { lines: r.lines, problem: r.problem, time: new Date() };
         }
     } catch (e) {
@@ -835,10 +824,34 @@ jQuery(() => {
     // 3) 顶部工具栏：只留 导入角色卡 + 外链导入，其余收进“更多”
     safe('工具栏', buildHeader);
 
-    // 4) 立即美化一次角色卡（隐藏版本号、加大卡片、加编辑按钮）
-    safe('卡片美化', renderCards);
+    // 4) 卡片点击：选角色 / 打开编辑弹窗（ST 原生 click 只绑定在 .character_select 上）
+    safe('卡片点击', () => {
+        $(document).on('click', '.ccg-card', async function (e) {
+            if (e.target.closest('.ccg-edit')) return;
+            const id = Number(this.getAttribute('data-chid'));
+            if (!Number.isFinite(id)) return;
+            try {
+                setActiveCharacter(id);
+                setActiveGroup(null);
+                saveSettingsDebounced();
+                await selectCharacterById(id);
+            } catch (err) {
+                console.error('[character-card-gallery] 选择角色失败', err);
+            }
+        });
+        $(document).on('click', '.ccg-edit', function (e) {
+            e.stopPropagation();
+            e.preventDefault();
+            const card = this.closest('.ccg-card');
+            const id = Number(card && card.getAttribute('data-chid'));
+            if (Number.isFinite(id)) openEditDialog(id);
+        });
+    });
 
-    // 5) 角色列表每次重绘后自动重新美化，并抓取诊断快照
+    // 5) 立即重构一次（若角色列表已渲染）
+    safe('卡片重构', renderCards);
+
+    // 6) 角色列表每次重绘后自动重新重构，并抓取诊断快照
     safe('重绘监听', () => {
         eventSource.on(event_types.CHARACTER_PAGE_LOADED, () => {
             disableNativeGrid();
@@ -851,7 +864,7 @@ jQuery(() => {
         });
     });
 
-    // 6) 兜底：列表 DOM 变化时重新美化
+    // 7) 兜底：列表 DOM 变化时重新重构
     safe('DOM监听', () => {
         const block = document.querySelector('#rm_print_characters_block');
         if (block) {
@@ -864,16 +877,21 @@ jQuery(() => {
         }
     });
 
-    // 6.5) 屏幕尺寸变化（转屏/分屏）时重算头像高度
-    safe('尺寸监听', () => {
-        let rt = null;
-        $(window).on('resize', () => {
-            clearTimeout(rt);
-            rt = setTimeout(refreshImgHeights, 120);
-        });
+    // 8) 诊断轮询：只要角色列表真实可见，就持续更新快照（解决“面板可见性”判据在安卓宿主不可靠的问题）
+    safe('诊断轮询', () => {
+        setInterval(() => {
+            try {
+                const r = runDiagnostics();
+                if (r.listVisible) {
+                    diagSnapshot = { lines: r.lines, problem: r.problem, time: new Date() };
+                }
+            } catch (e) {
+                /* 忽略 */
+            }
+        }, 800);
     });
 
-    // 7) 每页数量：延后执行，避免启动时与其它扩展的初始化冲突
+    // 9) 每页数量：延后执行，避免启动时与其它扩展的初始化冲突
     safe('每页数量', () => {
         if (ensureLargePageSize()) {
             setTimeout(() => {
@@ -882,7 +900,7 @@ jQuery(() => {
         }
     });
 
-    // 8) 把“角色卡画廊 + 诊断按钮”注入到扩展程序设置面板
+    // 10) 把“角色卡画廊 + 诊断按钮”注入到扩展程序设置面板
     safe('扩展程序面板', () => {
         let tries = 0;
         const tryInject = () => {
@@ -892,7 +910,7 @@ jQuery(() => {
         tryInject();
     });
 
-    // 9) 启动错误只写入控制台；如需查看，可在扩展程序面板点“运行诊断”
+    // 11) 启动错误只写入控制台；如需查看，可在扩展程序面板点“运行诊断”
     if (errors.length) {
         console.error('[character-card-gallery] 启动出错', errors);
     }
