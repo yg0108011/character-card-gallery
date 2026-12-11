@@ -2,11 +2,11 @@
  * 酒馆角色卡画廊插件
  * ===================
  * 作用：不额外生成界面，直接改造 SillyTavern「角色管理」面板中的角色卡列表：
- *   1. 保留顶部“酒馆按钮”（当前角色名），删除其旁边的排序下拉框与搜索图标；
+ *   1. 保留顶部“酒馆按钮”（当前角色名），把排序下拉框和搜索图标收纳进旁边的“更多”按钮；
  *   2. 在按钮上方新增一个搜索框，支持按“角色名 / 标签”搜索；
- *   3. 把原有功能按钮（新建 / 导入 / 外链导入 / 分组）收进一个“更多”按钮，放在酒馆按钮后面；
+ *   3. 原有功能按钮（新建 / 导入 / 外链导入 / 分组）保持展开显示在上方；
  *   4. 删除分页条；
- *   5. 把角色卡改成图 2 风格的大图卡片：背景大图为角色头像，底部依次为 标签 / 名字 / 备注，
+ *   5. 把角色卡改成大图卡片：背景大图为角色头像，底部依次为 标签 / 名字 / 备注，
  *      右上角有一个悬浮时出现的隐形编辑按钮，可编辑标签、备注；
  *   6. 颜色、字体、字号全部使用酒馆主题变量，跟随酒馆美化。
  */
@@ -105,47 +105,7 @@ function getTagsForCharacter(chid) {
  * 顶部工具栏改造
  * ------------------------------------------------------------------ */
 function buildHeader() {
-    // 1) 隐藏排序下拉框、搜索图标、原生搜索栏（换成自己的搜索框）
-    $('#character_sort_order, #rm_button_search, #form_character_search_form').addClass('card-feed-hidden');
-
-    // 2) 把功能按钮收进一个“更多”下拉菜单，放在酒馆按钮（当前角色名）后面
-    if (!$('#card-feed-menu-btn').length) {
-        const btn = $('<button>', {
-            id: 'card-feed-menu-btn',
-            type: 'button',
-            class: 'card-feed-menu-btn fa-solid fa-ellipsis',
-            title: '功能菜单',
-        });
-        const menu = $('<div>', { id: 'card-feed-menu', class: 'card-feed-menu' });
-
-        btn.insertAfter($('#rm_button_selected_ch'));
-        menu.appendTo(document.body);
-
-        // 移动（保留原有点击事件），把扩展按钮容器也一并移入，避免丢失第三方按钮
-        $('#rm_button_create, #character_import_button, #external_import_button, #rm_button_group_chats, #rm_buttons_container')
-            .appendTo(menu);
-
-        btn.on('click', function (e) {
-            e.stopPropagation();
-            const rect = this.getBoundingClientRect();
-            menu.css({
-                left: Math.max(8, Math.round(rect.left)),
-                top: Math.round(rect.bottom + 6),
-            });
-            menu.toggleClass('open');
-        });
-
-        $(document).on('click', function (e) {
-            if (!$(e.target).closest('#card-feed-menu-btn, #card-feed-menu').length) {
-                menu.removeClass('open');
-            }
-        });
-    }
-
-    // 3) 隐藏被掏空的按钮栏
-    $('#rm_button_bar').addClass('card-feed-hidden');
-
-    // 4) 在酒馆按钮上方新增搜索框（按角色名 / 标签搜索）
+    // 1) 搜索框：放在酒馆按钮（当前角色名）上方，按角色名 / 标签搜索
     if (!$('#card-feed-search').length) {
         const wrap = $('<div>', { id: 'card-feed-search', class: 'card-feed-search' });
         const input = $('<input>', {
@@ -180,6 +140,51 @@ function buildHeader() {
             applySearch('');
         });
     }
+
+    // 2) “更多”按钮：放在酒馆按钮旁边，收纳排序下拉框 + 搜索图标（保留酒馆原生功能）
+    if (!$('#card-feed-menu-btn').length) {
+        const btn = $('<button>', {
+            id: 'card-feed-menu-btn',
+            type: 'button',
+            class: 'card-feed-menu-btn fa-solid fa-ellipsis',
+            title: '更多（排序 / 搜索）',
+        });
+        const menu = $('<div>', { id: 'card-feed-menu', class: 'card-feed-menu' });
+
+        btn.insertAfter($('#rm_button_selected_ch'));
+        menu.appendTo(document.body);
+
+        // 排序下拉框
+        const sort = $('#character_sort_order');
+        const sortRow = $('<label>', { class: 'card-feed-menu-row' });
+        sortRow.append($('<span>', { class: 'card-feed-menu-label', text: '排序' }), sort);
+        menu.append(sortRow);
+
+        // 搜索图标（收纳后仍然可以切换酒馆原生搜索栏）
+        const search = $('#rm_button_search');
+        const searchRow = $('<div>', { class: 'card-feed-menu-row card-feed-menu-search' });
+        searchRow.append(search);
+        menu.append(searchRow);
+
+        btn.on('click', function (e) {
+            e.stopPropagation();
+            const rect = this.getBoundingClientRect();
+            menu.css({
+                left: Math.max(8, Math.round(rect.left)),
+                top: Math.round(rect.bottom + 6),
+            });
+            menu.toggleClass('open');
+        });
+
+        $(document).on('click', function (e) {
+            if (!$(e.target).closest('#card-feed-menu-btn, #card-feed-menu').length) {
+                menu.removeClass('open');
+            }
+        });
+    }
+
+    // 3) 功能按钮（新建 / 导入 / 外链导入 / 群聊）保持展开显示在上方：
+    //    不再移动、不再隐藏 #rm_button_bar，让酒馆原生按钮直接排成一行。
 }
 
 /* ------------------------------------------------------------------ *

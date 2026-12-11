@@ -3,12 +3,7 @@
    所有颜色 / 字体 / 字号均使用酒馆主题变量，自动跟随用户的美化设置。
    ================================================================== */
 
-/* ---------- 隐藏被精简掉的控件 ---------- */
-.card-feed-hidden,
-#character_sort_order,
-#rm_button_search,
-#form_character_search_form,
-#rm_button_bar,
+/* ---------- 只隐藏分页条 ---------- */
 #rm_print_characters_pagination {
     display: none !important;
 }
@@ -32,6 +27,7 @@
     background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 70%, transparent) !important;
     cursor: pointer !important;
     flex: 0 0 auto !important;
+    opacity: 1 !important;
 }
 #rm_button_selected_ch h2 {
     margin: 0 !important;
@@ -112,15 +108,56 @@
 #card-feed-menu.open {
     display: flex !important;
 }
-#card-feed-menu .menu_button {
-    width: 100% !important;
-    justify-content: flex-start !important;
-    margin: 0 !important;
-}
-#card-feed-menu #rm_buttons_container {
+#card-feed-menu .card-feed-menu-row {
     display: flex !important;
-    flex-direction: column !important;
-    gap: 4px !important;
+    align-items: center !important;
+    gap: 8px !important;
+    padding: 5px 8px !important;
+    border-radius: 8px !important;
+}
+#card-feed-menu .card-feed-menu-label {
+    flex: 0 0 auto !important;
+    font-family: var(--mainFontFamily) !important;
+    font-size: var(--mainFontSize) !important;
+    color: var(--SmartThemeBodyColor) !important;
+}
+#card-feed-menu #character_sort_order {
+    flex: 1 !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    border-radius: 6px !important;
+    font-family: var(--mainFontFamily) !important;
+    font-size: var(--mainFontSize) !important;
+}
+#card-feed-menu #rm_button_search {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 6px 8px !important;
+    border-radius: 6px !important;
+    border: none !important;
+    background: transparent !important;
+    color: var(--SmartThemeBodyColor) !important;
+    cursor: pointer !important;
+    font-family: var(--mainFontFamily) !important;
+    font-size: var(--mainFontSize) !important;
+    text-align: left !important;
+}
+#card-feed-menu #rm_button_search:hover {
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 60%, transparent) !important;
+}
+#card-feed-menu #rm_button_search::after {
+    content: "搜索" !important;
+    font-family: var(--mainFontFamily) !important;
+    font-size: var(--mainFontSize) !important;
+}
+
+/* 功能按钮行：展开显示在上方 */
+#rm_button_bar {
+    gap: 6px !important;
+    margin: 0 0 6px 0 !important;
 }
 
 /* 若 token 信息栏出现，让其独占一行 */
@@ -128,13 +165,23 @@
     flex: 1 1 100% !important;
 }
 
-/* ---------- 角色卡网格 ---------- */
+/* ---------- 角色卡网格（大卡片，像图 3 一样两列起步） ---------- */
 #rm_print_characters_block {
     display: grid !important;
-    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)) !important;
-    gap: 12px !important;
-    padding: 10px !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 14px !important;
+    padding: 12px !important;
     align-content: start !important;
+}
+@media (min-width: 720px) {
+    #rm_print_characters_block {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    }
+}
+@media (min-width: 1120px) {
+    #rm_print_characters_block {
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    }
 }
 
 /* 列表里的非角色块（返回块 / 空状态 / 隐藏数量提示）占满整行 */
