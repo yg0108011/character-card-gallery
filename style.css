@@ -1,8 +1,8 @@
 /* ==================================================================
    角色卡画廊 —— 跟随酒馆主题美化
    所有颜色 / 字体 / 字号均使用酒馆主题变量，自动跟随用户的美化设置。
-   v2.9.0：顶部去掉热切换头像并上移角色名行；图标去框；卡片去外框；
-           两列间距收紧。
+   v2.9.1：修复三条横线（角色列表图标）在角色编辑器里消失、无法返回角色列表的问题，
+           改为与“厉承修”同一行并全局可见。
    ================================================================== */
 
 /* ---------- 只隐藏分页条 ---------- */
@@ -50,8 +50,22 @@
     display: none !important;
 }
 
-/* 顶部按钮栏里的 角色列表图标 / 导入 / 外链导入：只保留图标，去掉底色和边框 */
-#rm_button_bar #rm_button_characters,
+/* 三条横线（角色列表图标）：只保留图标、去掉边框底色，和“厉承修”同一行时字号对齐 */
+#right-nav-panel-tabs #rm_button_characters {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    filter: none !important;
+    width: auto !important;
+    height: auto !important;
+    aspect-ratio: auto !important;
+    padding: 2px 4px !important;
+    margin: 0 !important;
+    color: var(--SmartThemeBodyColor) !important;
+    font-size: calc(var(--mainFontSize) * 1.15) !important;
+}
+
+/* 顶部按钮栏里的 导入 / 外链导入：只保留图标，去掉底色和边框 */
 #rm_button_bar #character_import_button,
 #rm_button_bar #external_import_button {
     background: transparent !important;
