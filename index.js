@@ -2,9 +2,9 @@
  * 酒馆角色卡画廊插件
  * ===================
  * 作用：不额外生成界面，直接改造 SillyTavern「角色管理」面板中的角色卡列表：
- *   1. 保留顶部“酒馆按钮”（当前角色名）与酒馆原生功能按钮（新建/导入/外链/群聊）；
- *   2. 新增一个搜索框，支持按“角色名 / 标签”搜索；
- *   3. 把 收藏/群聊/标签 筛选收进“更多”按钮（不彻底隐藏）；隐藏排序框、搜索图标、原生搜索栏、分页条；
+ *   1. 保留顶部“酒馆按钮”（当前角色名）+ 搜索框 + 导入角色卡 / 外链导入 两个按钮；
+ *   2. 其余按钮（新建 / 群聊 / 收藏 / 标签 / 文件夹等）收进“更多”按钮，点按不跳页；
+ *   3. 隐藏排序框、搜索图标、原生搜索栏、分页条；
  *   4. 把角色卡改成两列大图卡片：完整展示角色头像，底部依次为 标签 / 名字 / 备注，
  *      右上角有一个悬浮时出现的隐形编辑按钮，可编辑标签、备注；
  *   5. 颜色、字体、字号全部使用酒馆主题变量，跟随酒馆美化。
@@ -105,8 +105,24 @@ function getTagsForCharacter(chid) {
 /* ------------------------------------------------------------------ *
  * 顶部工具栏改造
  * ------------------------------------------------------------------ */
-/* 顶部：新增搜索框；新建/导入/外链/群聊全部用酒馆原生按钮（保留可见），
-   把 收藏/群聊/标签 筛选收进“更多”按钮，不再彻底隐藏。 */
+/* 关闭酒馆原生的“网格视图”（charListGrid），避免它把卡片压成小图、
+   限制卡片/文字宽度为 100px，并隐藏标签和备注。 */
+function disableNativeGrid() {
+    try {
+        document.body.classList.remove('charListGrid');
+    } catch (e) {
+        console.warn('[character-card-gallery] 移除 charListGrid 失败', e);
+    }
+    try {
+        if (typeof power_user !== 'undefined' && power_user) {
+            power_user.charListGrid = false;
+        }
+    } catch (e) {
+        /* power_user 未引入时忽略 */
+    }
+}
+
+/* 顶部：新增搜索框；只保留 导入角色卡 + 外链导入，其余按钮收进“更多”。 */
 function buildHeader() {
     // 1) 搜索框：放在酒馆按钮（当前角色名）上方，按角色名 / 标签搜索
     if (!$('#card-feed-search').length) {
@@ -144,7 +160,7 @@ function buildHeader() {
         });
     }
 
-    // 2) “更多”按钮：放在新建群聊旁边，里面是 收藏/群聊/标签 筛选开关
+    // 2) “更多”按钮：只保留 导入角色卡 + 外链导入，其余按钮收进菜单
     if (!$('#card-feed-menu-btn').length) {
         const btn = $('<button>', {
             id: 'card-feed-menu-btn',
@@ -153,26 +169,48 @@ function buildHeader() {
             title: '更多',
         });
         const menu = $('<div>', { id: 'card-feed-menu', class: 'card-feed-menu' });
-        menu.appendTo(document.body);
 
-        // 收藏 / 群聊 / 标签 筛选：收进菜单，点“筛选”展开/收起
-        const filterToggle = $('<div>', { class: 'card-feed-menu-row card-feed-filter-row', role: 'button' });
-        filterToggle.append(
-            $('<i>', { class: 'fa-solid fa-filter card-feed-filter-toggle', title: '收藏 / 群聊 / 标签 筛选' }),
-            $('<span>', { class: 'card-feed-menu-label', text: '筛选' }),
-        );
-        menu.append(filterToggle);
+        // 菜单放进角色面板内部（而不是 body），手机端点菜单项不会被当成“面板外点击”
+        const menuHost = document.querySelector('#rm_characters_block') || document.body;
+        menu.appendTo(menuHost);
 
-        // “更多”按钮放到“新建群聊”旁边
-        $('#rm_button_group_chats').after(btn);
+        // 收纳项：点按直接触发对应原生按钮（按钮保持原位，只隐藏，不移动 → 不跳页）
+        const menuItems = [
+            { icon: 'fa-solid fa-user-plus', label: '新建角色', run: () => $('#rm_button_create').trigger('click') },
+            { icon: 'fa-solid fa-users-gear', label: '新建群聊', run: () => $('#rm_button_group_chats').trigger('click') },
+            { icon: 'fa-solid fa-star', label: '收藏', run: () => $('#rm_characters_block .rm_tag_filter .filterByFavorites').trigger('click') },
+            { icon: 'fa-solid fa-users', label: '群聊筛选', run: () => $('#rm_characters_block .rm_tag_filter .filterByGroups').trigger('click') },
+            { icon: 'fa-solid fa-folder-plus', label: '文件夹', run: () => $('#rm_characters_block .rm_tag_filter .filterByFolder').trigger('click') },
+            { icon: 'fa-solid fa-gear', label: '管理标签', run: () => $('#rm_characters_block .rm_tag_filter .manageTags').trigger('click') },
+            { icon: 'fa-solid fa-tags', label: '显示标签', run: () => $('#rm_characters_block .rm_tag_filter .showTagList').trigger('click') },
+            { icon: 'fa-solid fa-filter-circle-xmark', label: '清除筛选', run: () => $('#rm_characters_block .rm_tag_filter .clearAllFilters').trigger('click') },
+        ];
 
-        // 新建 / 导入 / 外链导入 / 群聊：保持酒馆原生可见，不再移动
-        // 只隐藏不需要的：排序框、搜索图标、原生搜索栏
-        $('#character_sort_order').hide();
-        $('#rm_button_search').hide();
-        $('#form_character_search_form').hide();
+        for (const item of menuItems) {
+            const row = $('<div>', { class: 'card-feed-menu-row', role: 'button' });
+            row.append(
+                $('<i>', { class: item.icon + ' card-feed-menu-icon' }),
+                $('<span>', { class: 'card-feed-menu-label', text: item.label }),
+            );
+            row.on('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                menu.removeClass('open');
+                try {
+                    item.run();
+                } catch (err) {
+                    console.error('[character-card-gallery] 菜单操作失败', err);
+                }
+            });
+            menu.append(row);
+        }
 
-        // 收藏 / 群聊 / 标签筛选条：默认收起（点“更多”→“筛选”再展开）
+        // “更多”放在“外链导入”旁边
+        $('#external_import_button').after(btn);
+
+        // 只隐藏要收纳的原生按钮（保持原位，功能仍可用）
+        $('#rm_button_create, #rm_button_group_chats').hide();
+        $('#character_sort_order, #rm_button_search, #form_character_search_form').hide();
         $('#charListFixedTop .rm_tag_controls').addClass('card-feed-filters-hidden');
 
         // 打开/收起菜单
@@ -184,11 +222,6 @@ function buildHeader() {
                 top: Math.round(rect.bottom + 6),
             });
             menu.toggleClass('open');
-        });
-        filterToggle.on('click', function (e) {
-            e.stopPropagation();
-            $('#charListFixedTop .rm_tag_controls').toggleClass('card-feed-filters-hidden');
-            menu.removeClass('open');
         });
         $(document).on('click', function (e) {
             if (!$(e.target).closest('#card-feed-menu-btn, #card-feed-menu').length) {
@@ -439,18 +472,24 @@ jQuery(() => {
     // 1) 读取设置
     safe('设置', loadSettings);
 
-    // 2) 顶部工具栏：新增搜索框；新建/导入/外链/群聊原生可见，收藏/标签筛选收进“更多”
+    // 2) 关闭酒馆原生网格视图，避免卡片比例/文字被压缩
+    safe('关闭原生网格', disableNativeGrid);
+
+    // 3) 顶部工具栏：只留 导入角色卡 + 外链导入，其余收进“更多”
     safe('工具栏', buildHeader);
 
-    // 3) 立即美化一次角色卡（隐藏版本号、加大卡片、加编辑按钮）
+    // 4) 立即美化一次角色卡（隐藏版本号、加大卡片、加编辑按钮）
     safe('卡片美化', decorateCards);
 
-    // 4) 角色列表每次重绘后自动重新美化
+    // 5) 角色列表每次重绘后自动重新美化
     safe('重绘监听', () => {
-        eventSource.on(event_types.CHARACTER_PAGE_LOADED, () => decorateCards());
+        eventSource.on(event_types.CHARACTER_PAGE_LOADED, () => {
+            disableNativeGrid();
+            decorateCards();
+        });
     });
 
-    // 5) 兜底：列表 DOM 变化时重新美化
+    // 6) 兜底：列表 DOM 变化时重新美化
     safe('DOM监听', () => {
         const block = document.querySelector('#rm_print_characters_block');
         if (block) {
@@ -463,7 +502,7 @@ jQuery(() => {
         }
     });
 
-    // 6) 每页数量：延后执行，避免启动时与其它扩展的初始化冲突
+    // 7) 每页数量：延后执行，避免启动时与其它扩展的初始化冲突
     safe('每页数量', () => {
         if (ensureLargePageSize()) {
             setTimeout(() => {

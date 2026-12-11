@@ -78,7 +78,7 @@
     display: inline-block !important;
 }
 
-/* “更多”按钮：纯图标，放在新建群聊旁边 */
+/* “更多”按钮：纯图标，放在外链导入旁边 */
 #card-feed-menu-btn {
     display: inline-flex !important;
     align-items: center !important;
@@ -95,11 +95,12 @@
     font-size: var(--mainFontSize) !important;
 }
 
-/* “更多”菜单：竖向列表，点开显示“筛选” */
+/* “更多”菜单：竖向列表，收纳 新建/群聊/收藏/标签 等按钮 */
 #card-feed-menu {
     display: none !important;
     position: fixed !important;
     z-index: 100000 !important;
+    min-width: 140px !important;
     padding: 6px !important;
     border-radius: 10px !important;
     border: 1px solid var(--SmartThemeBorderColor) !important;
@@ -128,9 +129,11 @@
     color: var(--SmartThemeBodyColor) !important;
     white-space: nowrap !important;
 }
-#card-feed-menu .card-feed-filter-toggle {
+#card-feed-menu .card-feed-menu-icon {
     font-size: var(--mainFontSize) !important;
     color: var(--SmartThemeBodyColor) !important;
+    width: 1.2em !important;
+    text-align: center !important;
 }
 
 /* 只隐藏不需要的：排序框、搜索图标、原生搜索栏 */
@@ -140,25 +143,9 @@
     display: none !important;
 }
 
-/* 收藏 / 群聊 / 标签筛选条：默认收起，点“更多”→“筛选”时展开 */
-#charListFixedTop .rm_tag_controls.card-feed-filters-hidden {
-    display: none !important;
-}
+/* 收藏 / 群聊 / 标签筛选条：整体隐藏，改由“更多”菜单里的按钮触发 */
 #charListFixedTop .rm_tag_controls {
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: stretch !important;
-    gap: 4px !important;
-    width: 100% !important;
-    box-sizing: border-box !important;
-}
-#charListFixedTop .rm_tag_controls > .tags {
-    display: flex !important;
-    flex-direction: row !important;
-    flex-wrap: wrap !important;
-    align-items: center !important;
-    gap: 4px !important;
-    max-width: 100% !important;
+    display: none !important;
 }
 
 /* 若 token 信息栏出现，让其独占一行 */
@@ -191,15 +178,14 @@
 }
 
 /* ---------- 单张角色卡（大图卡片：完整展示头像） ---------- */
-/* 不强制固定比例，头像按原始比例完整显示；文字区与头像放在同一 grid 格子贴底 */
+/* 不固定比例，头像按原始比例完整显示；文字区绝对定位贴底，与头像不重叠 */
 .character_select.card-feed-item {
     position: relative !important;
-    display: grid !important;
-    grid-template-columns: 1fr !important;
-    grid-template-rows: auto !important;
+    display: block !important;
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
+    height: auto !important;
     margin: 0 !important;
     padding: 0 !important;
     border-radius: 14px !important;
@@ -221,20 +207,24 @@
 
 /* 背景大图 = 角色头像：完整展示，不裁切 */
 .character_select.card-feed-item > .avatar {
-    grid-column: 1 / 2 !important;
-    grid-row: 1 / 2 !important;
+    display: block !important;
     width: 100% !important;
     height: auto !important;
     min-width: 0 !important;
+    max-width: 100% !important;
     margin: 0 !important;
     padding: 0 !important;
     border-radius: 0 !important;
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
     z-index: 0 !important;
 }
 .character_select.card-feed-item > .avatar img {
     display: block !important;
     width: 100% !important;
     height: auto !important;
+    max-width: 100% !important;
     border-radius: 0 !important;
     border: none !important;
     outline: none !important;
@@ -243,12 +233,14 @@
 
 /* 底部文字区：标签（上）→ 名字 → 备注（下） */
 .character_select.card-feed-item .character_select_container {
-    grid-column: 1 / 2 !important;
-    grid-row: 1 / 2 !important;
-    align-self: end !important;
-    justify-self: stretch !important;
+    position: absolute !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    top: auto !important;
     width: 100% !important;
     min-width: 0 !important;
+    max-width: 100% !important;
     margin: 0 !important;
     padding: 40px 10px 10px 10px !important;
     display: flex !important;
@@ -383,6 +375,31 @@
 /* 搜索命中的隐藏 */
 .character_select.card-feed-item.card-feed-search-hide {
     display: none !important;
+}
+
+/* ---------- 兜底：覆盖酒馆原生“网格视图”的干扰 ---------- */
+body.charListGrid #rm_print_characters_block .character_select.card-feed-item {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+}
+body.charListGrid #rm_print_characters_block .character_select.card-feed-item .character_select_container {
+    display: flex !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    justify-content: flex-start !important;
+}
+body.charListGrid #rm_print_characters_block .character_select.card-feed-item .ch_name {
+    width: 100% !important;
+    max-width: 100% !important;
+    text-align: left !important;
+    font-size: calc(var(--mainFontSize) * 1.05) !important;
+}
+body.charListGrid #rm_print_characters_block .character_select.card-feed-item .tags_inline {
+    display: flex !important;
+}
+body.charListGrid #rm_print_characters_block .character_select.card-feed-item.card-feed-has-note .ch_description {
+    display: -webkit-box !important;
 }
 
 /* ---------- 编辑弹窗 ---------- */
