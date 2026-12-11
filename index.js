@@ -414,48 +414,69 @@ function ensureLargePageSize() {
 /* ------------------------------------------------------------------ *
  * 启动
  * ------------------------------------------------------------------ */
-jQuery(async () => {
-    // 诊断提示：如果插件 JS 正常执行，页面顶部会短暂出现一条绿色横幅
-    const showDiag = (msg, isError = false) => {
+jQuery(() => {
+    // 每一步都单独兜底：某一步出错，不影响其它界面改造继续执行
+    const errors = [];
+    const safe = (label, fn) => {
         try {
-            const el = document.createElement('div');
-            el.textContent = msg;
-            el.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:999999;text-align:center;padding:8px 10px;font-size:14px;line-height:1.5;color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.45);background:' + (isError ? '#d93025' : '#1a9c6e') + ';';
-            document.body.appendChild(el);
-            setTimeout(() => el.remove(), isError ? 15000 : 6000);
-        } catch (e) { /* ignore */ }
+            fn();
+        } catch (e) {
+            const msg = (e && e.message) ? e.message : String(e);
+            errors.push(label + '：' + msg);
+            console.error('[character-card-gallery] ' + label, e);
+        }
     };
 
-    showDiag('✅ 角色卡画廊插件已加载');
+    // 1) 读取设置
+    safe('设置', loadSettings);
 
-    try {
-        loadSettings();
-        buildHeader();
+    // 2) 顶部工具栏：新增搜索框 + 酒馆按钮旁“更多”菜单（收纳排序/搜索）
+    safe('工具栏', buildHeader);
 
-        const pageSizeChanged = ensureLargePageSize();
-        if (pageSizeChanged) {
-            await printCharacters(true);
-        }
+    // 3) 立即美化一次角色卡（隐藏版本号、加大卡片、加编辑按钮）
+    safe('卡片美化', decorateCards);
 
-        // 角色列表每次重绘后重新装饰卡片
-        eventSource.on(event_types.CHARACTER_PAGE_LOADED, () => {
-            decorateCards();
-        });
+    // 4) 角色列表每次重绘后自动重新美化
+    safe('重绘监听', () => {
+        eventSource.on(event_types.CHARACTER_PAGE_LOADED, () => decorateCards());
+    });
 
-        decorateCards();
-
-        // 兜底：列表 DOM 变化时重新装饰
+    // 5) 兜底：列表 DOM 变化时重新美化
+    safe('DOM监听', () => {
         const block = document.querySelector('#rm_print_characters_block');
         if (block) {
             let timer = null;
             const observer = new MutationObserver(() => {
                 clearTimeout(timer);
-                timer = setTimeout(decorateCards, 80);
+                timer = setTimeout(() => decorateCards(), 80);
             });
             observer.observe(block, { childList: true });
         }
-    } catch (err) {
-        console.error('[character-card-gallery] 初始化失败', err);
-        showDiag('❌ 角色卡画廊插件出错：' + (err && err.message ? err.message : String(err)), true);
+    });
+
+    // 6) 每页数量：延后执行，避免启动时与其它扩展的初始化冲突
+    safe('每页数量', () => {
+        if (ensureLargePageSize()) {
+            setTimeout(() => {
+                printCharacters(true).catch(e => console.warn('[character-card-gallery] 重绘失败', e));
+            }, 300);
+        }
+    });
+
+    // 诊断横幅
+    const showDiag = (msg, isError) => {
+        try {
+            const el = document.createElement('div');
+            el.textContent = msg;
+            el.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:999999;text-align:center;padding:8px 10px;font-size:14px;line-height:1.5;color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.45);background:' + (isError ? '#d93025' : '#1a9c6e') + ';';
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), isError ? 15000 : 4000);
+        } catch (e) { /* ignore */ }
+    };
+
+    if (errors.length) {
+        showDiag('⚠️ 角色卡画廊部分功能出错｜' + errors[0], true);
+    } else {
+        showDiag('✅ 角色卡画廊已加载');
     }
 });
