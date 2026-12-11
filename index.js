@@ -57,6 +57,12 @@
  *   3. 排序规则：收藏的角色优先排前面，收藏组与非收藏组内部都按“最近聊天时间，否则
  *      导入时间”从新到旧排列；
  *   4. 导入角色卡、外链导入、收纳（···）三个按钮与“厉承修”放在同一行，搜索框移到下面。
+ *
+ * v2.11.0：
+ *   1. 收藏按钮图标换成「猫猫的猫」里的小猫图标（内联 SVG）；
+ *   2. 已收藏的角色卡左上角持续显示小猫图标，再次点击即可取消收藏；未收藏仍默认隐形、
+ *      按下/聚焦时显示；
+ *   3. 移除「扩展程序」面板里的“角色卡画廊”项与诊断功能，整个插件不再出现在扩展面板。
  */
 
 import {
@@ -78,7 +84,7 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
-const VERSION = '2.10.0';
+const VERSION = '2.11.0';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
@@ -90,9 +96,6 @@ const defaultSettings = {
 };
 
 let currentQuery = '';
-
-/* 最近一次在「角色管理」页可见时捕获的诊断快照（扩展页里角色面板会被隐藏，测不到尺寸） */
-let diagSnapshot = null;
 
 /* ------------------------------------------------------------------ *
  * 设置
@@ -209,6 +212,10 @@ function getFullAvatarUrl(character) {
     if (!character || !character.avatar || character.avatar === 'none') return '';
     return '/characters/' + encodeURIComponent(character.avatar);
 }
+
+/* 收藏按钮用的小猫图标（取自「猫猫的猫」底部触发器“默认小猫”，内联 SVG） */
+const CCG_FAV_CAT_SVG = '<svg viewBox="0 1.6 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" stroke="none" d="M3.309 5.116a.87.87 0 0 1 .958.24L7.369 8.89h9.262l3.102-3.536a.867.867 0 0 1 1.52.573v7.807H24v1.735h-4.482V8.232l-1.842 2.099a.87.87 0 0 1-.652.295H6.976a.87.87 0 0 1-.652-.295l-1.842-2.1v7.239H0v-1.735h2.747V5.928c0-.362.224-.685.562-.812m16.209 12.089H24v1.735h-4.482zM0 17.205h4.482v1.735H0zm9.253-2.892a1.157 1.157 0 1 1-2.314 0a1.157 1.157 0 0 1 2.314 0m7.807 0a1.157 1.157 0 1 1-2.313 0a1.157 1.157 0 0 1 2.313 0"/></svg>';
+
 
 /* ------------------------------------------------------------------ *
  * 顶部工具栏改造
@@ -489,15 +496,14 @@ function buildCcgCard(chid) {
     edit.title = '编辑标签 / 备注';
     edit.setAttribute('aria-label', '编辑标签 / 备注');
 
-    // 收藏按钮：左上角，默认隐形，按下/聚焦时才显示（已收藏用实心星）
+    // 收藏按钮：左上角；已收藏持续显示小猫图标，未收藏默认隐形、按下/聚焦时显示
     const fav = isFav(chid);
     const favBtn = document.createElement('button');
     favBtn.type = 'button';
-    favBtn.className = fav
-        ? 'ccg-fav ccg-fav-on fa-solid fa-star'
-        : 'ccg-fav fa-regular fa-star';
+    favBtn.className = fav ? 'ccg-fav ccg-fav-on' : 'ccg-fav';
     favBtn.title = fav ? '取消收藏' : '收藏';
     favBtn.setAttribute('aria-label', fav ? '取消收藏' : '收藏');
+    favBtn.innerHTML = CCG_FAV_CAT_SVG;
 
     card.append(media, edit, favBtn);
     styleCcgCard(card, media, img, overlay);
@@ -930,186 +936,6 @@ function ensureLargePageSize() {
 }
 
 /* ------------------------------------------------------------------ *
- * 诊断：测量关键元素与卡片尺寸，便于在手机端排查显示问题
- * ------------------------------------------------------------------ */
-function runDiagnostics() {
-    const lines = [];
-    let problem = false;
-    const add = (label, value, isProblem) => {
-        lines.push(label + '：' + value);
-        if (isProblem) problem = true;
-    };
-    /* 输出实际运行时的 computed style，相当于“看代码现在是怎么算的” */
-    const css = (el, props) => {
-        if (!el) return '元素不存在';
-        const s = getComputedStyle(el);
-        return props.map(p => p + '=' + (s[p] || '')).join('  ');
-    };
-
-    const block = document.getElementById('rm_print_characters_block');
-    const grid = block ? block.querySelector('.ccg-grid') : null;
-    const cards = grid ? Array.from(grid.querySelectorAll('.ccg-card')) : [];
-    const visible = cards.filter(c => {
-        const r = c.getBoundingClientRect();
-        return r.width > 0 && r.height > 0;
-    });
-    const listVisible = visible.length > 0;
-
-    add('列表可见性', listVisible ? '可见（已采到卡片真实尺寸）' : '隐藏/未渲染（测不到尺寸）', !listVisible);
-
-    const nativeCards = block ? block.querySelectorAll('.character_select').length : 0;
-    add('未接管原生卡', nativeCards ? nativeCards + ' 张（异常：重构未生效）' : '0 张（正常）', nativeCards > 0);
-
-    add('原生网格', document.body.classList.contains('charListGrid') ? '开（异常）' : '关（正常）', document.body.classList.contains('charListGrid'));
-
-    const required = [
-        'rm_characters_block', 'rm_print_characters_block', 'rm_button_bar',
-        'rm_button_selected_ch', 'character_import_button', 'external_import_button',
-    ];
-    const missing = required.filter(id => !document.getElementById(id));
-    add('缺少元素', missing.length ? missing.join(',') : '无', missing.length > 0);
-
-    if (grid) {
-        add('网格CSS', css(grid, ['display', 'gridTemplateColumns', 'gridAutoRows', 'gap', 'alignItems', 'alignContent', 'padding']), false);
-        add('网格尺寸', grid.offsetWidth + '×' + grid.offsetHeight, false);
-    }
-
-    add('卡片总数', cards.length + ' 张', cards.length === 0);
-    add('可见卡片', visible.length + ' / ' + cards.length + ' 张', cards.length > 0 && visible.length === 0);
-
-    // 重叠详情：列出哪些卡片在互相重叠
-    const overlaps = [];
-    for (let i = 0; i < visible.length; i++) {
-        for (let j = i + 1; j < visible.length; j++) {
-            const a = visible[i].getBoundingClientRect();
-            const b = visible[j].getBoundingClientRect();
-            const ix = Math.min(a.right, b.right) - Math.max(a.left, b.left);
-            const iy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-            if (ix > 2 && iy > 2) overlaps.push({ i, j, ix, iy });
-        }
-    }
-    add('卡片重叠', overlaps.length ? overlaps.length + ' 对（异常）' : '无重叠（正常）', overlaps.length > 0);
-    for (const o of overlaps.slice(0, 10)) {
-        const ni = visible[o.i].querySelector('.ccg-name')?.textContent || ('卡' + (o.i + 1));
-        const nj = visible[o.j].querySelector('.ccg-name')?.textContent || ('卡' + (o.j + 1));
-        add('  重叠对', ni + ' ↔ ' + nj + '：重叠 ' + Math.round(o.ix) + '×' + Math.round(o.iy) + 'px', true);
-    }
-
-    if (visible.length) {
-        const first = visible[0];
-        const r = first.getBoundingClientRect();
-        add('首卡CSS', css(first, ['display', 'position', 'width', 'height', 'overflow', 'margin', 'padding', 'border', 'boxSizing']), false);
-        add('首卡尺寸', Math.round(r.width) + '×' + Math.round(r.height), false);
-
-        const img = first.querySelector('.ccg-img');
-        if (img) {
-            add('图片CSS', css(img, ['display', 'width', 'height', 'maxWidth', 'border', 'boxShadow']), false);
-            add('图片自然尺寸', (img.naturalWidth || '?') + '×' + (img.naturalHeight || '?'), false);
-            const ir = img.getBoundingClientRect();
-            add('图片渲染尺寸', Math.round(ir.width) + '×' + Math.round(ir.height), ir.width <= 0 || ir.height <= 0);
-            const src = img.getAttribute('src') || '';
-            add('图片来源', src.indexOf('/characters/') === 0 ? '原始大图' : (src ? '非原图' : '无src'), false);
-        } else {
-            add('头像图片', '缺失', true);
-        }
-
-        const overlay = first.querySelector('.ccg-overlay');
-        add('文字层CSS', css(overlay, ['display', 'flexDirection', 'position', 'width', 'padding', 'background', 'zIndex']), false);
-
-        // 前 6 张卡片的绝对坐标，便于判断行高是否等于卡片高度
-        for (let i = 0; i < Math.min(6, visible.length); i++) {
-            const c = visible[i];
-            const rr = c.getBoundingClientRect();
-            const name = c.querySelector('.ccg-name')?.textContent || ('卡' + (i + 1));
-            add('卡片' + (i + 1) + '坐标', name + ' top=' + Math.round(rr.top) + ' left=' + Math.round(rr.left) + ' ' + Math.round(rr.width) + '×' + Math.round(rr.height), false);
-        }
-    }
-
-    add('已重构卡片', document.querySelectorAll('#rm_print_characters_block .ccg-card').length + ' 张', false);
-
-    return { lines, problem, listVisible };
-}
-
-/* ------------------------------------------------------------------ *
- * 扩展程序面板：把插件名和“诊断”按钮注入到「扩展程序」设置面板
- * ------------------------------------------------------------------ */
-function injectSettingsPanel() {
-    if (document.getElementById('ccg-settings-panel')) return true;
-    const host = document.getElementById('extensions_settings') || document.getElementById('extensions_settings2');
-    if (!host) return false;
-
-    const panel = $(`
-        <div id="ccg-settings-panel" class="extension_container">
-            <div class="inline-drawer wide100p">
-                <div class="inline-drawer-toggle inline-drawer-header">
-                    <b>角色卡画廊</b>
-                    <span class="ccg-settings-version">v${VERSION}</span>
-                    <div class="fa-solid fa-circle-chevron-down inline-drawer-icon down"></div>
-                </div>
-                <div class="inline-drawer-content">
-                    <div class="ccg-settings-row">
-                        <button id="ccg-run-diag" type="button" class="menu_button">
-                            <i class="fa-solid fa-stethoscope"></i> 运行诊断
-                        </button>
-                    </div>
-                    <div id="ccg-diag-result" class="ccg-diag-result"></div>
-                </div>
-            </div>
-        </div>
-    `);
-    panel.appendTo(host);
-    $('#ccg-run-diag').on('click', renderDiagnosticReport);
-    return true;
-}
-
-function renderDiagnosticReport() {
-    const box = document.getElementById('ccg-diag-result');
-    if (!box) return;
-    let live;
-    try {
-        live = runDiagnostics();
-    } catch (e) {
-        box.innerHTML = '<div class="ccg-diag-error">诊断失败：' + escapeHtml(String((e && e.message) || e)) + '</div>';
-        return;
-    }
-
-    let use = live;
-    let note = '';
-    // 扩展页里角色面板是隐藏的，尺寸/重叠测不到 → 回退到最近一次在角色页捕获的数据
-    if (!live.listVisible && diagSnapshot) {
-        use = { lines: diagSnapshot.lines, problem: diagSnapshot.problem };
-        note = '（角色面板当前隐藏，下面是最近一次在角色页捕获的数据：' + diagSnapshot.time.toLocaleTimeString() + '）';
-    }
-
-    const title = use.problem ? '⚠️ 发现异常，请对照下面项目检查' : '✅ 一切正常';
-    const items = use.lines.map(l => '<div class="ccg-diag-line">' + escapeHtml(l) + '</div>').join('');
-    box.innerHTML =
-        '<div class="ccg-diag-head ' + (use.problem ? 'ccg-diag-bad' : 'ccg-diag-ok') + '">' + title + '</div>' +
-        '<div class="ccg-diag-time">' + new Date().toLocaleTimeString() + ' · v' + VERSION + (note ? ' ' + escapeHtml(note) : '') + '</div>' +
-        items;
-}
-
-/* 在角色管理页可见时抓取诊断快照（图片加载前/中/后各一次），供扩展页查看 */
-function captureDiagnostics() {
-    try {
-        const r = runDiagnostics();
-        // 只在“列表真实可见”时更新快照，避免把可用结果覆盖成“0×0”
-        if (r.listVisible || !diagSnapshot) {
-            diagSnapshot = { lines: r.lines, problem: r.problem, time: new Date() };
-        }
-    } catch (e) {
-        console.warn('[character-card-gallery] 捕获诊断失败', e);
-    }
-}
-
-/* 若面板已打开，重绘后自动刷新诊断结果，方便实时排查 */
-function refreshDiagnosticReport() {
-    if (document.getElementById('ccg-run-diag')) {
-        renderDiagnosticReport();
-    }
-}
-
-/* ------------------------------------------------------------------ *
  * 启动
  * ------------------------------------------------------------------ */
 jQuery(() => {
@@ -1168,16 +994,11 @@ jQuery(() => {
     // 5) 立即重构一次（若角色列表已渲染）
     safe('卡片重构', renderCards);
 
-    // 6) 角色列表每次重绘后自动重新重构，并抓取诊断快照
+    // 6) 角色列表每次重绘后自动重新重构
     safe('重绘监听', () => {
         eventSource.on(event_types.CHARACTER_PAGE_LOADED, () => {
             disableNativeGrid();
             renderCards();
-            refreshDiagnosticReport();
-            // 图片加载前/中/后各抓一次，扩展页“运行诊断”会展示最近一次
-            setTimeout(captureDiagnostics, 400);
-            setTimeout(captureDiagnostics, 1200);
-            setTimeout(captureDiagnostics, 2500);
         });
     });
 
@@ -1194,21 +1015,7 @@ jQuery(() => {
         }
     });
 
-    // 8) 诊断轮询：只要角色列表真实可见，就持续更新快照（解决“面板可见性”判据在安卓宿主不可靠的问题）
-    safe('诊断轮询', () => {
-        setInterval(() => {
-            try {
-                const r = runDiagnostics();
-                if (r.listVisible) {
-                    diagSnapshot = { lines: r.lines, problem: r.problem, time: new Date() };
-                }
-            } catch (e) {
-                /* 忽略 */
-            }
-        }, 800);
-    });
-
-    // 9) 每页数量：延后执行，避免启动时与其它扩展的初始化冲突
+    // 8) 每页数量：延后执行，避免启动时与其它扩展的初始化冲突
     safe('每页数量', () => {
         if (ensureLargePageSize()) {
             setTimeout(() => {
@@ -1217,17 +1024,7 @@ jQuery(() => {
         }
     });
 
-    // 10) 把“角色卡画廊 + 诊断按钮”注入到扩展程序设置面板
-    safe('扩展程序面板', () => {
-        let tries = 0;
-        const tryInject = () => {
-            if (injectSettingsPanel()) return;
-            if (++tries < 40) setTimeout(tryInject, 400);
-        };
-        tryInject();
-    });
-
-    // 11) 启动错误只写入控制台；如需查看，可在扩展程序面板点“运行诊断”
+    // 9) 启动错误只写入控制台
     if (errors.length) {
         console.error('[character-card-gallery] 启动出错', errors);
     }
