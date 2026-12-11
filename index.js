@@ -90,6 +90,10 @@
  *   1. 回退为顶部对齐：先把两个面板的三条横线按钮固定在顶部，保证两边位置一致；
  *   2. 角色列表页的“当前角色名”行往上提，与三条横线顶部对齐；
  *   3. 角色详情页的角色备注行同样往上提，与三条横线顶部对齐。
+ *
+ * v2.13.5：
+ *   1. 三条横线按钮保持顶部对齐基准，再下移 0.6em，使其视觉中心与角色名/备注第一行对齐；
+ *   2. 角色详情页与角色列表页使用相同偏移，两个面板的三条横线按钮位置一致。
  */
 
 import {
@@ -111,7 +115,7 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
-const VERSION = '2.13.4';
+const VERSION = '2.13.5';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
@@ -647,8 +651,8 @@ function setSelectedChLabel(text, wrap) {
             minWidth: '0',
             maxWidth: '100%',
         });
-        // 三条横线固定顶部对齐；备注行同样顶部对齐，保证两个面板图标位置一致
-        if (listBtn) forceInline(listBtn, { alignSelf: 'flex-start', marginTop: '0' });
+        // 三条横线固定顶部对齐；再下移 0.6em，使其视觉中心与备注第一行对齐
+        if (listBtn) forceInline(listBtn, { alignSelf: 'flex-start', marginTop: '0.6em' });
     } else {
         // 列表页角色名：保持单行省略，给右侧按钮留出空间
         forceInline(btn, {
@@ -662,8 +666,8 @@ function setSelectedChLabel(text, wrap) {
             minWidth: '0',
             maxWidth: '100%',
         });
-        // 角色名行往上提到与三条横线顶部对齐
-        if (listBtn) forceInline(listBtn, { alignSelf: 'flex-start', marginTop: '0' });
+        // 角色名行顶部对齐；三条横线再下移 0.6em，使其与角色名视觉中心对齐
+        if (listBtn) forceInline(listBtn, { alignSelf: 'flex-start', marginTop: '0.6em' });
     }
 }
 
