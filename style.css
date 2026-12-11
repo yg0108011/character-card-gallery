@@ -206,26 +206,34 @@
     box-shadow: none !important;
 }
 
-/* 头像 = 原始大图：完整展示，不裁切、不变形 */
+/* 头像 = 原始大图：完整展示，不裁切、不变形。
+   关键：用 padding-top 固定 2:3 比例盒占位，高度只由“列宽 × 150%”决定，
+   完全不依赖图片何时加载完成 → 网格行高从一开始就是对的，图片加载后再也不会撑开导致堆叠。 */
 .character_select.card-feed-item > .avatar {
+    position: relative !important;
     display: block !important;
     width: 100% !important;
-    height: auto !important;
+    height: 0 !important;
+    padding-top: 150% !important;
     min-width: 0 !important;
     max-width: 100% !important;
     margin: 0 !important;
-    padding: 0 !important;
     border-radius: 0 !important;
     border: none !important;
     outline: none !important;
     box-shadow: none !important;
     flex: 0 0 auto !important;
+    overflow: hidden !important;
 }
 .character_select.card-feed-item > .avatar img {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
     display: block !important;
     width: 100% !important;
-    height: auto !important;
+    height: 100% !important;
     max-width: 100% !important;
+    margin: 0 !important;
     object-fit: contain !important;
     object-position: center top !important;
     border-radius: 0 !important;

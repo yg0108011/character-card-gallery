@@ -26,7 +26,7 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
-const VERSION = '2.1.0';
+const VERSION = '2.2.0';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
@@ -37,10 +37,8 @@ const defaultSettings = {
 
 let currentQuery = '';
 
-/* 头像原图尺寸缓存：avatar 文件名 → {w,h}。
-   用于给 <img> 写入 width/height 属性，让浏览器在图片加载前就按正确比例预留高度，
-   避免“缩略图→原图”异步撑开导致网格行高计算错误、角色卡互相堆叠。 */
-const avatarDimsCache = new Map();
+/* 最近一次在「角色管理」页可见时捕获的诊断快照（扩展页里角色面板会被隐藏，测不到尺寸） */
+let diagSnapshot = null;
 
 /* ------------------------------------------------------------------ *
  * 设置
@@ -326,32 +324,10 @@ function decorateCards() {
         const full = getFullAvatarUrl(character);
         if (full) {
             const img = card.find('.avatar img');
-            if (img.length) {
-                // 给 <img> 写 width/height 属性：浏览器据此在图片加载前就按比例预留高度，
-                // 网格行高从一开始就是正确的，图片加载后不再“撑开→重新排版→堆叠”。
-                const known = avatarDimsCache.get(character.avatar);
-                const dims = known || { w: 512, h: 768 }; // 兜底 2:3
-                if (!img.attr('width') || !known) img.attr('width', dims.w);
-                if (!img.attr('height') || !known) img.attr('height', dims.h);
-
-                if (img.attr('src') !== full) {
-                    img.attr('src', full);
-                    img.removeAttr('loading');
-                    img.attr('decoding', 'async');
-                }
-
-                // 图片加载后记录真实尺寸，下次渲染直接写正确比例
-                img.off('load.ccg-dim').on('load.ccg-dim', function () {
-                    const nw = this.naturalWidth;
-                    const nh = this.naturalHeight;
-                    if (!nw || !nh) return;
-                    const prev = avatarDimsCache.get(character.avatar);
-                    if (!prev || prev.w !== nw || prev.h !== nh) {
-                        avatarDimsCache.set(character.avatar, { w: nw, h: nh });
-                        // 就地修正比例，浏览器会重新计算高度；仅在比例确实变化时才触发
-                        $(this).attr('width', nw).attr('height', nh);
-                    }
-                });
+            if (img.length && img.attr('src') !== full) {
+                img.attr('src', full);
+                img.removeAttr('loading');
+                img.attr('decoding', 'async');
             }
         }
     });
@@ -523,6 +499,10 @@ function runDiagnostics() {
         return props.map(p => p + '=' + (s[p] || '')).join('  ');
     };
 
+    const charBlock = document.getElementById('rm_characters_block');
+    const panelVisible = Boolean(charBlock && charBlock.offsetWidth > 0 && charBlock.offsetHeight > 0);
+    add('面板可见性', panelVisible ? '可见（可测量尺寸）' : '隐藏（测不到尺寸/重叠）', !panelVisible);
+
     const gridOn = document.body.classList.contains('charListGrid');
     add('原生网格', gridOn ? '开（异常）' : '关（正常）', gridOn);
 
@@ -536,6 +516,7 @@ function runDiagnostics() {
     const listBlock = document.getElementById('rm_print_characters_block');
     if (listBlock) {
         add('列表CSS', css(listBlock, ['display', 'gridTemplateColumns', 'gridAutoRows', 'gap', 'alignItems', 'alignContent', 'padding', 'overflow']), false);
+        add('列表尺寸', listBlock.offsetWidth + '×' + listBlock.offsetHeight, false);
 
         const cards = Array.from(listBlock.querySelectorAll('.character_select'));
         const visible = [];
@@ -543,7 +524,7 @@ function runDiagnostics() {
             const r = c.getBoundingClientRect();
             if (r.width > 0 && r.height > 0) visible.push({ el: c, r });
         }
-        add('可见卡片', visible.length + ' 张', visible.length === 0);
+        add('可见卡片', visible.length + ' / ' + cards.length + ' 张', visible.length === 0);
 
         // 重叠详情：列出哪些卡片在互相重叠
         const overlaps = [];
@@ -557,7 +538,7 @@ function runDiagnostics() {
             }
         }
         add('卡片重叠', overlaps.length ? overlaps.length + ' 对（异常）' : '无重叠（正常）', overlaps.length > 0);
-        for (const o of overlaps.slice(0, 8)) {
+        for (const o of overlaps.slice(0, 10)) {
             const ni = o.a.el.querySelector('.ch_name')?.textContent || ('卡' + (o.i + 1));
             const nj = o.b.el.querySelector('.ch_name')?.textContent || ('卡' + (o.j + 1));
             add('  重叠对', ni + ' ↔ ' + nj + '：重叠 ' + Math.round(o.ix) + '×' + Math.round(o.iy) + 'px', true);
@@ -566,22 +547,24 @@ function runDiagnostics() {
         if (visible.length) {
             const first = visible[0].el;
             const r = visible[0].r;
-            add('首卡CSS', css(first, ['display', 'position', 'width', 'height', 'minHeight', 'maxHeight', 'overflow', 'margin', 'padding', 'border', 'boxSizing']), false);
-            add('首卡渲染尺寸', Math.round(r.width) + '×' + Math.round(r.height), r.width <= 0 || r.height <= 0);
+            add('首卡CSS', css(first, ['display', 'position', 'width', 'height', 'overflow', 'margin', 'padding', 'border', 'boxSizing']), false);
+            add('首卡尺寸', Math.round(r.width) + '×' + Math.round(r.height), false);
 
             const av = first.querySelector(':scope > .avatar') || first.querySelector('.avatar');
-            add('头像CSS', css(av, ['display', 'width', 'height', 'minHeight', 'flex', 'position', 'padding', 'overflow', 'alignSelf']), false);
+            add('头像CSS', css(av, ['display', 'position', 'width', 'height', 'paddingTop', 'overflow']), false);
+            if (av) {
+                const ar = av.getBoundingClientRect();
+                add('头像尺寸', Math.round(ar.width) + '×' + Math.round(ar.height), ar.width <= 0 || ar.height <= 0);
+            }
 
             const img = first.querySelector('.avatar img');
             if (img) {
-                add('图片CSS', css(img, ['display', 'width', 'height', 'maxWidth', 'objectFit', 'objectPosition', 'position']), false);
+                add('图片CSS', css(img, ['display', 'position', 'width', 'height', 'objectFit', 'objectPosition']), false);
                 add('图片自然尺寸', (img.naturalWidth || '?') + '×' + (img.naturalHeight || '?'), false);
-                add('图片width/height属性', (img.getAttribute('width') || '?') + '×' + (img.getAttribute('height') || '?'), false);
                 const ir = img.getBoundingClientRect();
                 add('图片渲染尺寸', Math.round(ir.width) + '×' + Math.round(ir.height), ir.width <= 0 || ir.height <= 0);
                 const src = img.getAttribute('src') || '';
-                const isFull = src.indexOf('/characters/') === 0;
-                add('图片来源', isFull ? '原始大图' : '缩略图', !isFull);
+                add('图片来源', src.indexOf('/characters/') === 0 ? '原始大图' : (src ? '缩略图' : '无src'), false);
             } else {
                 add('头像图片', '缺失', true);
             }
@@ -601,7 +584,7 @@ function runDiagnostics() {
     const decorated = document.querySelectorAll('#rm_print_characters_block .character_select.card-feed-item').length;
     add('已美化卡片', decorated + ' 张', decorated === 0);
 
-    return { lines, problem };
+    return { lines, problem, panelVisible };
 }
 
 /* ------------------------------------------------------------------ *
@@ -640,19 +623,38 @@ function injectSettingsPanel() {
 function renderDiagnosticReport() {
     const box = document.getElementById('ccg-diag-result');
     if (!box) return;
-    let result;
+    let live;
     try {
-        result = runDiagnostics();
+        live = runDiagnostics();
     } catch (e) {
         box.innerHTML = '<div class="ccg-diag-error">诊断失败：' + escapeHtml(String((e && e.message) || e)) + '</div>';
         return;
     }
-    const title = result.problem ? '⚠️ 发现异常，请对照下面项目检查' : '✅ 一切正常';
-    const items = result.lines.map(l => '<div class="ccg-diag-line">' + escapeHtml(l) + '</div>').join('');
+
+    let use = live;
+    let note = '';
+    // 扩展页里角色面板是隐藏的，尺寸/重叠测不到 → 回退到最近一次在角色页捕获的数据
+    if (!live.panelVisible && diagSnapshot) {
+        use = { lines: diagSnapshot.lines, problem: diagSnapshot.problem };
+        note = '（角色面板当前隐藏，下面是最近一次在角色页捕获的数据：' + diagSnapshot.time.toLocaleTimeString() + '）';
+    }
+
+    const title = use.problem ? '⚠️ 发现异常，请对照下面项目检查' : '✅ 一切正常';
+    const items = use.lines.map(l => '<div class="ccg-diag-line">' + escapeHtml(l) + '</div>').join('');
     box.innerHTML =
-        '<div class="ccg-diag-head ' + (result.problem ? 'ccg-diag-bad' : 'ccg-diag-ok') + '">' + title + '</div>' +
-        '<div class="ccg-diag-time">' + new Date().toLocaleTimeString() + ' · v' + VERSION + '</div>' +
+        '<div class="ccg-diag-head ' + (use.problem ? 'ccg-diag-bad' : 'ccg-diag-ok') + '">' + title + '</div>' +
+        '<div class="ccg-diag-time">' + new Date().toLocaleTimeString() + ' · v' + VERSION + (note ? ' ' + escapeHtml(note) : '') + '</div>' +
         items;
+}
+
+/* 在角色管理页可见时抓取诊断快照（图片加载前/中/后各一次），供扩展页查看 */
+function captureDiagnostics() {
+    try {
+        const r = runDiagnostics();
+        diagSnapshot = { lines: r.lines, problem: r.problem, time: new Date() };
+    } catch (e) {
+        console.warn('[character-card-gallery] 捕获诊断失败', e);
+    }
 }
 
 /* 若面板已打开，重绘后自动刷新诊断结果，方便实时排查 */
@@ -690,12 +692,16 @@ jQuery(() => {
     // 4) 立即美化一次角色卡（隐藏版本号、加大卡片、加编辑按钮）
     safe('卡片美化', decorateCards);
 
-    // 5) 角色列表每次重绘后自动重新美化，并刷新面板诊断
+    // 5) 角色列表每次重绘后自动重新美化，并抓取诊断快照
     safe('重绘监听', () => {
         eventSource.on(event_types.CHARACTER_PAGE_LOADED, () => {
             disableNativeGrid();
             decorateCards();
             refreshDiagnosticReport();
+            // 图片加载前/中/后各抓一次，扩展页“运行诊断”会展示最近一次
+            setTimeout(captureDiagnostics, 400);
+            setTimeout(captureDiagnostics, 1200);
+            setTimeout(captureDiagnostics, 2500);
         });
     });
 
