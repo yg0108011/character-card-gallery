@@ -95,6 +95,25 @@
     font-size: var(--mainFontSize) !important;
 }
 
+/* 放出来的“导入角色卡 / 外链导入”按钮：纯图标，不加圆圈/底色 */
+#right-nav-panel-tabs .card-feed-visible-action {
+    flex: 0 0 auto !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    padding: 2px 6px !important;
+    margin: 0 !important;
+    border: none !important;
+    outline: none !important;
+    background: transparent !important;
+    color: var(--SmartThemeBodyColor) !important;
+    cursor: pointer !important;
+    font-size: var(--mainFontSize) !important;
+    opacity: 1 !important;
+}
+
 /* 功能菜单下拉 */
 #card-feed-menu {
     display: none !important;
@@ -180,7 +199,10 @@
     display: none !important;
 }
 
-/* 收藏 / 群聊 / 标签筛选条：保留，但改成会换行、不重叠的布局 */
+/* 收藏 / 群聊 / 标签筛选条：默认收起，点“更多”→“筛选”时展开（换行不重叠） */
+#charListFixedTop .rm_tag_controls.card-feed-filters-hidden {
+    display: none !important;
+}
 #charListFixedTop .rm_tag_controls {
     display: flex !important;
     flex-direction: column !important;
@@ -196,6 +218,13 @@
     align-items: center !important;
     gap: 4px !important;
     max-width: 100% !important;
+}
+#card-feed-menu .card-feed-filter-row {
+    cursor: pointer !important;
+}
+#card-feed-menu .card-feed-filter-row .card-feed-filter-toggle {
+    font-size: var(--mainFontSize) !important;
+    color: var(--SmartThemeBodyColor) !important;
 }
 
 /* 若 token 信息栏出现，让其独占一行 */
@@ -230,10 +259,10 @@
 /* ---------- 单张角色卡（图 2 大图卡片风格） ---------- */
 .character_select.card-feed-item {
     position: relative !important;
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: stretch !important;
+    display: block !important;
     width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
     margin: 0 !important;
     padding: 0 !important;
     aspect-ratio: 3 / 4 !important;
@@ -244,10 +273,8 @@
     box-shadow: none !important;
     background: var(--SmartThemeBlurTintColor) !important;
     cursor: pointer !important;
-    transition: transform 0.15s ease !important;
 }
 .character_select.card-feed-item:hover {
-    transform: translateY(-2px) !important;
     background: transparent !important;
     background-color: transparent !important;
 }

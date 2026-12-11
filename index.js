@@ -152,7 +152,7 @@ function buildHeader() {
         });
     }
 
-    // 2) “更多”按钮：放在酒馆按钮旁边，把 4 个功能按钮 + 排序都收进去
+    // 2) “更多”按钮：放在酒馆按钮旁边，收纳 新建/群聊/排序 + 收藏·群聊·标签 筛选
     if (!$('#card-feed-menu-btn').length) {
         const btn = $('<button>', {
             id: 'card-feed-menu-btn',
@@ -165,17 +165,27 @@ function buildHeader() {
         btn.insertAfter($('#rm_button_selected_ch'));
         menu.appendTo(document.body);
 
-        // 4 个功能按钮收进菜单
+        // 导入角色卡 + 外链导入：放出来，直接显示在酒馆按钮旁边
+        $('#character_import_button').insertBefore(btn).addClass('card-feed-visible-action');
+        $('#external_import_button').insertBefore(btn).addClass('card-feed-visible-action');
+
+        // 新建角色 + 新建群聊 + 排序：收进菜单
         addMenuItem(menu, '#rm_button_create', '新建角色');
-        addMenuItem(menu, '#character_import_button', '导入角色卡');
-        addMenuItem(menu, '#external_import_button', '外链导入');
         addMenuItem(menu, '#rm_button_group_chats', '新建群聊');
-        // 排序也收进菜单
         addMenuItem(menu, '#character_sort_order', '排序');
 
-        // 酒馆原生的功能按钮行和搜索栏不再显示（功能已收纳或替换）
+        // 收藏 / 群聊 / 标签筛选：收进菜单，点“筛选”展开/收起
+        const filterToggle = $('<div>', { class: 'card-feed-menu-row card-feed-filter-row' });
+        filterToggle.append(
+            $('<span>', { class: 'card-feed-menu-label', text: '筛选' }),
+            $('<i>', { class: 'fa-solid fa-filter card-feed-filter-toggle', title: '收藏 / 群聊 / 标签 筛选' }),
+        );
+        menu.append(filterToggle);
+
+        // 原生功能按钮行 + 原生搜索栏不再显示；筛选条默认收起
         $('#rm_button_bar').hide();
         $('#form_character_search_form').hide();
+        $('#charListFixedTop .rm_tag_controls').addClass('card-feed-filters-hidden');
 
         btn.on('click', function (e) {
             e.stopPropagation();
@@ -185,6 +195,12 @@ function buildHeader() {
                 top: Math.round(rect.bottom + 6),
             });
             menu.toggleClass('open');
+        });
+
+        filterToggle.on('click', function (e) {
+            e.stopPropagation();
+            $('#charListFixedTop .rm_tag_controls').toggleClass('card-feed-filters-hidden');
+            menu.removeClass('open');
         });
 
         $(document).on('click', function (e) {
