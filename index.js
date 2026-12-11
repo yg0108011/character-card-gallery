@@ -6,7 +6,7 @@
  *   2. 其余按钮（新建 / 群聊 / 收藏 / 标签 / 文件夹等）收进“更多”按钮，点按不跳页；
  *   3. 隐藏排序框、搜索图标、原生搜索栏、分页条；
  *   4. 把角色卡改成两列大图卡片：完整展示角色头像，底部依次为 标签 / 名字 / 备注，
- *      右上角有一个悬浮时出现的隐形编辑按钮，可编辑标签、备注；
+ *      右上角有一个默认隐形、按下时才显示的编辑按钮，可编辑标签、备注；
  *   5. 颜色、字体、字号全部使用酒馆主题变量，跟随酒馆美化。
  *
  * v2.5.0 重构说明：
@@ -18,7 +18,7 @@
  *   只布局这些自有节点。其它扩展只认识 ST 的类名，不会碰 ccg-*，从根源上消除冲突。
  *
  * v2.6.0：文字（标签 → 名字 → 备注）改为直接叠在图片底部（带渐变遮罩），
- *   标签参考小红书样式，每个标签前带一个橙色圆点；图片仍完整展示、不裁切。
+ *   标签参考小红书样式，每个标签前带一个圆点；图片仍完整展示、不裁切。
  *
  * v2.6.1：修复编辑弹窗在部分安卓 WebView 上跑到页面顶部、没有居中遮罩的问题；
  *   标签圆点颜色改为 CSS 变量 --ccg-tag-dot-color，方便随时换色。
@@ -28,8 +28,16 @@
  *   绝对定位到可视区中央，彻底避免弹窗卡在页面顶部。
  *
  * v2.7.0：标签编辑改为“已保存标签胶囊 + 输入框”的形式——标签区在上、输入框在下，
- *   每个标签胶囊随机配色、后面带 X 可单独删除；去掉“用逗号分隔”的提示文字；
- *   并修复点“保存”后偶发跳回聊天界面的问题（阻止幽灵点击）。
+ *   每个标签胶囊后面带 X 可单独删除；去掉“用逗号分隔”的提示文字。
+ *
+ * v2.8.0：
+ *   1. 随机颜色只加在「角色卡列表里标签前面的圆点」上（每个标签一个稳定颜色），
+ *      编辑弹窗里的标签胶囊改回中性主题色；
+ *   2. 弹窗不再 append 到 body，而是放进角色管理面板内部，并阻止 touchstart/mousedown
+ *      冒泡——根因是 ST 的 $('html').on('touchstart mousedown') 会“点击抽屉外部就收起
+ *      抽屉”，把角色面板关掉、跳回聊天界面；
+ *   3. 卡片右上角小铅笔默认完全隐形（opacity:0），仅在按下（:active）或键盘聚焦
+ *      （:focus-visible）时显示。
  */
 
 import {
@@ -51,7 +59,7 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
-const VERSION = '2.7.0';
+const VERSION = '2.8.0';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
@@ -119,13 +127,19 @@ function eqCI(a, b) {
     return String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase();
 }
 
-/* 标签胶囊的随机配色（深色主题下也能看清白字的柔和色） */
+/* 角色卡列表里“标签前面的圆点”用色板：不同标签不同颜色、同一标签颜色稳定，
+   避免每次重绘都重新随机导致颜色闪跳。 */
 const TAG_COLORS = [
     '#e05d5d', '#e8843c', '#c9a227', '#4e9f5a', '#2f9e8f',
     '#3a86c8', '#6c5ce7', '#a05eb5', '#d64f9f', '#e0679c',
 ];
-function randomTagColor() {
-    return TAG_COLORS[Math.floor(Math.random() * TAG_COLORS.length)];
+function tagDotColor(name) {
+    let h = 0;
+    const s = String(name ?? '');
+    for (let i = 0; i < s.length; i++) {
+        h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+    }
+    return TAG_COLORS[Math.abs(h) % TAG_COLORS.length];
 }
 
 function getTagsForCharacter(chid) {
@@ -321,7 +335,7 @@ function forceInline(el, styles) {
     }
 }
 
-/* 标签行：参考图 2 的美化，每个标签前带一个橙色圆点 */
+/* 标签行：参考图 2 的美化，每个标签前带一个“随机颜色”圆点（颜色加在这里，不在编辑弹窗） */
 function buildTagsEl(tagList) {
     const wrap = document.createElement('div');
     wrap.className = 'ccg-tags';
@@ -330,6 +344,7 @@ function buildTagsEl(tagList) {
         tag.className = 'ccg-tag';
         const dot = document.createElement('span');
         dot.className = 'ccg-tag-dot';
+        dot.style.setProperty('background', tagDotColor(t.name), 'important');
         const label = document.createElement('span');
         label.className = 'ccg-tag-label';
         label.textContent = t.name;
@@ -522,11 +537,8 @@ function openEditDialog(chid) {
     if (!character) return;
 
     const note = getNote(character);
-    // 本次编辑的标签工作列表：每个标签带一个随机颜色（仅在弹窗内展示用）
-    const workingTags = getTagsForCharacter(chid).map(t => ({
-        name: t.name,
-        color: randomTagColor(),
-    }));
+    // 本次编辑的标签工作列表（弹窗胶囊用中性主题色，随机色只用于角色卡列表的圆点）
+    const workingTags = getTagsForCharacter(chid).map(t => ({ name: t.name }));
 
     const overlay = $(`
         <div class="card-feed-dialog-overlay">
@@ -553,12 +565,17 @@ function openEditDialog(chid) {
         </div>
     `);
 
-    $('body').append(overlay);
+    // 弹窗必须放进“角色管理面板”内部（而不是 append 到 body）。
+    // 根因：ST 在 $('html') 上绑了 touchstart/mousedown，会把“点在打开中的抽屉之外”判定为
+    // 关闭抽屉；append 到 body 的弹窗正好在抽屉外，一点按钮就把角色面板关掉、跳回聊天。
+    const host = document.getElementById('rm_characters_block');
+    if (!host) return;
+    forceInline(host, { position: 'relative' });
+    host.appendChild(overlay[0]);
 
-    // 强制把弹窗定位成“居中遮罩层”：显式写 top/left/right/bottom，避免部分安卓 WebView
-    // 不支持 inset、或其它扩展覆盖定位，导致弹窗跑到页面顶部而不是居中的浮层。
+    // 遮罩层铺满整个角色面板，用 flex 把弹窗本体重心居中（面板有确定的 100% 高度，居中稳定）
     forceInline(overlay[0], {
-        position: 'fixed',
+        position: 'absolute',
         top: '0',
         left: '0',
         right: '0',
@@ -574,44 +591,14 @@ function openEditDialog(chid) {
         boxSizing: 'border-box',
     });
     const dialogBox = overlay[0].querySelector('.card-feed-dialog');
-    // 弹窗本体直接钉在“可见屏幕”中央：top/left 50% + translate(-50%,-50%)，
-    // 不依赖 flex，也不依赖父层高度，兼容性最好。
     forceInline(dialogBox, {
-        position: 'fixed',
-        top: '50%',
-        left: '50%',
-        transform: 'translate(-50%, -50%)',
-        width: 'min(420px, calc(100vw - 32px))',
-        maxWidth: 'calc(100vw - 32px)',
-        maxHeight: '86vh',
+        position: 'relative',
+        width: 'min(420px, 100%)',
+        maxWidth: '100%',
+        maxHeight: '100%',
+        minHeight: '0',
         overflowY: 'auto',
         boxSizing: 'border-box',
-    });
-
-    // 运行时校验：若某些安卓宿主把 fixed 定位破坏（弹窗会跑到页面顶部），
-    // 自动改用“绝对定位 + 当前滚动位置”把它放到可视区中央。
-    requestAnimationFrame(() => {
-        const r = dialogBox.getBoundingClientRect();
-        const wantTop = Math.max(12, Math.round((window.innerHeight - r.height) / 2));
-        const wantLeft = Math.max(12, Math.round((window.innerWidth - r.width) / 2));
-        if (Math.abs(r.top - wantTop) > 24 || Math.abs(r.left - wantLeft) > 24) {
-            const scrollTop = window.pageYOffset
-                || document.documentElement.scrollTop
-                || document.body.scrollTop
-                || 0;
-            const scrollLeft = window.pageXOffset
-                || document.documentElement.scrollLeft
-                || document.body.scrollLeft
-                || 0;
-            forceInline(dialogBox, {
-                position: 'absolute',
-                top: (scrollTop + wantTop) + 'px',
-                left: (scrollLeft + wantLeft) + 'px',
-                right: 'auto',
-                bottom: 'auto',
-                transform: 'none',
-            });
-        }
     });
 
     const tagListEl = overlay[0].querySelector('.ccg-dialog-tag-list');
@@ -629,7 +616,6 @@ function openEditDialog(chid) {
         workingTags.forEach((t, i) => {
             const chip = document.createElement('span');
             chip.className = 'ccg-dialog-tag';
-            chip.style.setProperty('background', t.color);
             const nameEl = document.createElement('span');
             nameEl.className = 'ccg-dialog-tag-name';
             nameEl.textContent = t.name;
@@ -654,7 +640,7 @@ function openEditDialog(chid) {
         const parts = raw.split(/[,，]/).map(s => s.trim()).filter(Boolean);
         for (const p of parts) {
             if (!workingTags.some(t => eqCI(t.name, p))) {
-                workingTags.push({ name: p, color: randomTagColor() });
+                workingTags.push({ name: p });
             }
         }
         tagInputEl.value = '';
@@ -662,6 +648,11 @@ function openEditDialog(chid) {
     }
 
     renderTagChips();
+
+    // 阻止 touchstart/mousedown 冒泡到 html，直接斩断 ST“点击抽屉外部就收起抽屉”的判定
+    overlay.on('touchstart mousedown pointerdown', (e) => {
+        e.stopPropagation();
+    });
 
     overlay.find('.ccg-dialog-tag-add').on('click', (e) => {
         e.preventDefault();

@@ -1,7 +1,8 @@
 /* ==================================================================
    角色卡画廊 —— 跟随酒馆主题美化
    所有颜色 / 字体 / 字号均使用酒馆主题变量，自动跟随用户的美化设置。
-   v2.7.0：标签编辑改为“已保存标签胶囊（随机配色 + X 删除）+ 输入框”形式；弹窗视口居中。
+   v2.8.0：标签圆点随机色加在角色卡列表；编辑弹窗移入角色面板并居中；
+           铅笔默认隐形、按下才显示。
    ================================================================== */
 
 /* ---------- 只隐藏分页条 ---------- */
@@ -186,7 +187,6 @@
     background: var(--SmartThemeBlurTintColor) !important;
     cursor: pointer !important;
     box-sizing: border-box !important;
-    --ccg-tag-dot-color: #ff8038 !important;
 }
 
 #rm_print_characters_block .ccg-media {
@@ -235,7 +235,7 @@
     background: linear-gradient(to top, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.45) 55%, rgba(0, 0, 0, 0) 100%) !important;
 }
 
-/* 标签行：参考图 2，每个标签前带一个橙色圆点 */
+/* 标签行：参考图 2，每个标签前带一个随机色圆点（实际颜色由 index.js 写入 inline） */
 #rm_print_characters_block .ccg-card .ccg-tags {
     display: flex !important;
     flex-wrap: wrap !important;
@@ -253,7 +253,7 @@
     width: 5px !important;
     height: 5px !important;
     border-radius: 50% !important;
-    background: var(--ccg-tag-dot-color, #ff8038) !important;
+    background: #ff8038 !important;
     flex: 0 0 auto !important;
 }
 #rm_print_characters_block .ccg-card .ccg-tag-label {
@@ -294,7 +294,7 @@
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65) !important;
 }
 
-/* 隐形编辑按钮：卡片右上角悬浮（容器内局部定位） */
+/* 隐形编辑按钮：卡片右上角；默认完全隐形，按下（:active）或键盘聚焦（:focus-visible）时才显示 */
 #rm_print_characters_block .ccg-card .ccg-edit {
     position: absolute !important;
     top: 8px !important;
@@ -306,7 +306,7 @@
     border: 1px solid var(--SmartThemeBorderColor) !important;
     background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 72%, transparent) !important;
     color: var(--SmartThemeBodyColor) !important;
-    opacity: 0.4 !important;
+    opacity: 0 !important;
     transition: opacity 0.15s ease !important;
     display: inline-flex !important;
     align-items: center !important;
@@ -317,7 +317,7 @@
     padding: 0 !important;
     box-shadow: none !important;
 }
-#rm_print_characters_block .ccg-card:hover .ccg-edit,
+#rm_print_characters_block .ccg-card .ccg-edit:active,
 #rm_print_characters_block .ccg-card .ccg-edit:focus-visible {
     opacity: 1 !important;
 }
@@ -327,9 +327,9 @@
     display: none !important;
 }
 
-/* ---------- 编辑弹窗 ---------- */
+/* ---------- 编辑弹窗（放在角色管理面板内部，绝对定位铺满面板） ---------- */
 .card-feed-dialog-overlay {
-    position: fixed !important;
+    position: absolute !important;
     top: 0 !important;
     left: 0 !important;
     right: 0 !important;
@@ -345,13 +345,11 @@
     box-sizing: border-box !important;
 }
 .card-feed-dialog {
-    position: fixed !important;
-    top: 50% !important;
-    left: 50% !important;
-    transform: translate(-50%, -50%) !important;
-    width: min(420px, calc(100vw - 32px)) !important;
-    max-width: calc(100vw - 32px) !important;
-    max-height: 86vh !important;
+    position: relative !important;
+    width: min(420px, 100%) !important;
+    max-width: 100% !important;
+    max-height: 100% !important;
+    min-height: 0 !important;
     overflow-y: auto !important;
     border-radius: 14px !important;
     border: 1px solid var(--SmartThemeBorderColor) !important;
@@ -420,7 +418,9 @@
     gap: 6px !important;
     padding: 4px 6px 4px 12px !important;
     border-radius: 999px !important;
-    color: #ffffff !important;
+    border: 1px solid var(--SmartThemeBorderColor) !important;
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 70%, transparent) !important;
+    color: var(--SmartThemeBodyColor) !important;
     font-family: inherit !important;
     font-size: calc(var(--mainFontSize) * 0.85) !important;
     line-height: 1.2 !important;
@@ -438,8 +438,8 @@
     height: 16px !important;
     border-radius: 50% !important;
     border: none !important;
-    background: rgba(255, 255, 255, 0.30) !important;
-    color: #ffffff !important;
+    background: transparent !important;
+    color: var(--SmartThemeEmColor) !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
