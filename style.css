@@ -180,10 +180,10 @@
     grid-column: 1 / -1 !important;
 }
 
-/* ---------- 单张角色卡（正常流：上图下字，完整展示头像） ---------- */
+/* ---------- 单张角色卡（正常流：上图下字，完整展示头像，互不重叠） ---------- */
 .character_select.card-feed-item {
-    display: flex !important;
-    flex-direction: column !important;
+    display: block !important;
+    flex-wrap: nowrap !important;
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
@@ -192,7 +192,7 @@
     padding: 0 !important;
     border-radius: 14px !important;
     overflow: hidden !important;
-    border: none !important;
+    border: 1px solid var(--SmartThemeBorderColor) !important;
     outline: none !important;
     box-shadow: none !important;
     background: var(--SmartThemeBlurTintColor) !important;
@@ -239,6 +239,7 @@
     position: static !important;
     display: flex !important;
     flex-direction: column !important;
+    flex-wrap: nowrap !important;
     align-items: stretch !important;
     gap: 3px !important;
     width: 100% !important;
@@ -452,4 +453,59 @@ body.charListGrid #rm_print_characters_block .character_select.card-feed-item.ca
 }
 .card-feed-dialog-foot .menu_button {
     margin: 0 !important;
+}
+
+/* ---------- 扩展程序面板：插件名 + 诊断按钮 ---------- */
+#ccg-settings-panel .inline-drawer-header {
+    font-family: inherit !important;
+}
+#ccg-settings-panel .ccg-settings-version {
+    margin-left: 8px !important;
+    font-size: calc(var(--mainFontSize) * 0.8) !important;
+    color: var(--SmartThemeEmColor) !important;
+    font-weight: normal !important;
+}
+#ccg-settings-panel .ccg-settings-row {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    margin-bottom: 8px !important;
+}
+#ccg-settings-panel .ccg-settings-row .menu_button {
+    margin: 0 !important;
+    font-family: inherit !important;
+    font-size: var(--mainFontSize) !important;
+}
+#ccg-diag-result {
+    padding: 8px 10px !important;
+    border-radius: 8px !important;
+    border: 1px solid var(--SmartThemeBorderColor) !important;
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 50%, transparent) !important;
+    font-family: inherit !important;
+    font-size: calc(var(--mainFontSize) * 0.85) !important;
+    color: var(--SmartThemeBodyColor) !important;
+    line-height: 1.5 !important;
+    white-space: pre-wrap !important;
+    word-break: break-all !important;
+}
+#ccg-diag-result .ccg-diag-head {
+    font-weight: 700 !important;
+    margin-bottom: 4px !important;
+}
+#ccg-diag-result .ccg-diag-ok {
+    color: var(--success, #2ecc71) !important;
+}
+#ccg-diag-result .ccg-diag-bad {
+    color: var(--error, #e74c3c) !important;
+}
+#ccg-diag-result .ccg-diag-time {
+    font-size: calc(var(--mainFontSize) * 0.75) !important;
+    color: var(--SmartThemeEmColor) !important;
+    margin-bottom: 6px !important;
+}
+#ccg-diag-result .ccg-diag-line {
+    margin: 1px 0 !important;
+}
+#ccg-diag-result .ccg-diag-error {
+    color: var(--error, #e74c3c) !important;
 }
