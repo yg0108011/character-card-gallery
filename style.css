@@ -400,11 +400,6 @@
     opacity: 1 !important;
 }
 
-/* 搜索命中的隐藏（display 由 index.js 直接写 inline，这里兜底） */
-#rm_print_characters_block .ccg-card.ccg-search-hide {
-    display: none !important;
-}
-
 /* ---------- 编辑弹窗（放在角色管理面板内部，绝对定位铺满面板） ---------- */
 .card-feed-dialog-overlay {
     position: absolute !important;

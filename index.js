@@ -111,6 +111,10 @@
  *   1. 修复 forceInline 用 camelCase 调用 style.setProperty 导致部分样式被忽略的问题，
  *      统一转成 kebab-case 后再写入；
  *   2. 角色详情页备注现在能正确换行并完整显示，不再只显示一半。
+ *
+ * v2.13.10：
+ *   1. 代码重构：移除与 style.css 完全重复的内联样式、未使用的常量与死代码，
+ *      保持所有功能与视觉效果不变。
  */
 
 import {
@@ -132,7 +136,6 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
-const VERSION = '2.13.9';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
@@ -178,7 +181,7 @@ function isFav(chid) {
     if (!character || !character.avatar) return false;
     const store = getFavoritesStore();
     if (store[character.avatar] !== undefined) return store[character.avatar] === true;
-    return character.fav === true || character.fav === 'true' || character.fav == 'true';
+    return character.fav === true || character.fav === 'true';
 }
 
 function toggleFav(chid) {
@@ -560,73 +563,7 @@ function buildCcgCard(chid) {
     favBtn.innerHTML = CCG_FAV_CAT_SVG;
 
     card.append(media, edit, favBtn);
-    styleCcgCard(card, media, img, overlay);
     return card;
-}
-
-function styleCcgCard(card, media, img, overlay) {
-    // 卡片本体：普通块，高度完全由图片决定（文字是叠在图片上的绝对层，不占高度）
-    // 外圈不做边框 / 底色，只保留图片本身的圆角，视觉上就是“一张图”。
-    forceInline(card, {
-        display: 'block',
-        position: 'relative',
-        width: '100%',
-        minWidth: '0',
-        maxWidth: '100%',
-        height: 'auto',
-        margin: '0',
-        padding: '0',
-        overflow: 'hidden',
-        borderRadius: '8px',
-        boxSizing: 'border-box',
-        border: 'none',
-        background: 'transparent',
-        cursor: 'pointer',
-    });
-
-    forceInline(media, {
-        display: 'block',
-        position: 'relative',
-        width: '100%',
-        height: 'auto',
-        margin: '0',
-        padding: '0',
-        overflow: 'hidden',
-        background: 'transparent',
-    });
-
-    // 图片：宽度撑满列宽，高度按原始比例自动展开 → 完整显示、不裁切、不变形
-    forceInline(img, {
-        display: 'block',
-        width: '100%',
-        height: 'auto',
-        maxWidth: '100%',
-        minWidth: '0',
-        margin: '0',
-        padding: '0',
-        border: 'none',
-        outline: 'none',
-        boxShadow: 'none',
-        background: 'transparent',
-    });
-
-    // 文字层：绝对定位在图片底部，带从下往上的渐变遮罩，保证任何图片上都能看清
-    forceInline(overlay, {
-        position: 'absolute',
-        left: '0',
-        right: '0',
-        bottom: '0',
-        zIndex: '1',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'stretch',
-        gap: '4px',
-        width: '100%',
-        margin: '0',
-        padding: '56px 10px 10px 10px',
-        boxSizing: 'border-box',
-        background: 'linear-gradient(to top, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.45) 55%, rgba(0,0,0,0) 100%)',
-    });
 }
 
 /* 排序键：收藏优先；最近聊天时间优先于导入时间 */
@@ -674,8 +611,6 @@ function setSelectedChLabel(text, wrap) {
             minWidth: '0',
             maxWidth: '100%',
         });
-        // 三条横线固定顶部对齐；再下移 0.82em，使其视觉中心与备注第一行对齐
-        if (listBtn) forceInline(listBtn, { alignSelf: 'flex-start', marginTop: '0.82em' });
     } else {
         // 列表页角色名：保持单行省略，给右侧按钮留出空间
         forceInline(btn, {
@@ -689,9 +624,9 @@ function setSelectedChLabel(text, wrap) {
             minWidth: '0',
             maxWidth: '100%',
         });
-        // 角色名行顶部对齐；三条横线再下移 0.82em，使其与角色名视觉中心对齐
-        if (listBtn) forceInline(listBtn, { alignSelf: 'flex-start', marginTop: '0.82em' });
     }
+    // 三条横线固定顶部对齐；再下移 0.82em，使其视觉中心与第一行文字对齐
+    if (listBtn) forceInline(listBtn, { alignSelf: 'flex-start', marginTop: '0.82em' });
 }
 
 /* 顶部 导入角色卡 / 外链导入 / 收纳（···）按钮：列表页显示，详情（编辑器）页隐藏 */
@@ -859,34 +794,7 @@ function openEditDialog(chid) {
     forceInline(host, { position: 'relative' });
     host.appendChild(overlay[0]);
 
-    // 遮罩层铺满整个角色面板，用 flex 把弹窗本体重心居中（面板有确定的 100% 高度，居中稳定）
-    forceInline(overlay[0], {
-        position: 'absolute',
-        top: '0',
-        left: '0',
-        right: '0',
-        bottom: '0',
-        width: '100%',
-        height: '100%',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: '100001',
-        background: 'rgba(0, 0, 0, 0.55)',
-        padding: '16px',
-        boxSizing: 'border-box',
-    });
-    const dialogBox = overlay[0].querySelector('.card-feed-dialog');
-    forceInline(dialogBox, {
-        position: 'relative',
-        width: 'min(420px, 100%)',
-        maxWidth: '100%',
-        maxHeight: '100%',
-        minHeight: '0',
-        overflowY: 'auto',
-        boxSizing: 'border-box',
-    });
-
+    // 遮罩层和弹窗本体的静态样式统一由 style.css 提供，不再重复 inline 强写
     const tagListEl = overlay[0].querySelector('.ccg-dialog-tag-list');
     const tagInputEl = overlay[0].querySelector('#card-feed-dialog-tags');
 
