@@ -1,8 +1,8 @@
 /* ==================================================================
    角色卡画廊 —— 跟随酒馆主题美化
    所有颜色 / 字体 / 字号均使用酒馆主题变量，自动跟随用户的美化设置。
-   v2.6.1：图片铺满卡片，名字/备注/标签叠在图片底部；标签带橙色圆点（可换色）；
-   编辑弹窗改为显式居中遮罩层，兼容安卓 WebView。
+   v2.6.2：编辑弹窗改为在屏幕视口居中（top/left 50% + translate），并支持运行时
+   回退到绝对定位居中，兼容安卓宿主。
    ================================================================== */
 
 /* ---------- 只隐藏分页条 ---------- */
@@ -346,7 +346,14 @@
     box-sizing: border-box !important;
 }
 .card-feed-dialog {
-    width: min(420px, 100%) !important;
+    position: fixed !important;
+    top: 50% !important;
+    left: 50% !important;
+    transform: translate(-50%, -50%) !important;
+    width: min(420px, calc(100vw - 32px)) !important;
+    max-width: calc(100vw - 32px) !important;
+    max-height: 86vh !important;
+    overflow-y: auto !important;
     border-radius: 14px !important;
     border: 1px solid var(--SmartThemeBorderColor) !important;
     background: var(--SmartThemeBlurTintColor) !important;

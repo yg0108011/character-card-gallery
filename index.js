@@ -22,6 +22,10 @@
  *
  * v2.6.1：修复编辑弹窗在部分安卓 WebView 上跑到页面顶部、没有居中遮罩的问题；
  *   标签圆点颜色改为 CSS 变量 --ccg-tag-dot-color，方便随时换色。
+ *
+ * v2.6.2：编辑弹窗改成直接在“屏幕视口”居中（top/left 50% + translate），不再依赖
+ *   flex 居中；并加了运行时检测，若 fixed 定位仍失效，自动回退为按当前滚动位置
+ *   绝对定位到可视区中央，彻底避免弹窗卡在页面顶部。
  */
 
 import {
@@ -43,7 +47,7 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
-const VERSION = '2.6.1';
+const VERSION = '2.6.2';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
@@ -549,13 +553,44 @@ function openEditDialog(chid) {
         boxSizing: 'border-box',
     });
     const dialogBox = overlay[0].querySelector('.card-feed-dialog');
+    // 弹窗本体直接钉在“可见屏幕”中央：top/left 50% + translate(-50%,-50%)，
+    // 不依赖 flex，也不依赖父层高度，兼容性最好。
     forceInline(dialogBox, {
-        position: 'relative',
-        width: 'min(420px, 100%)',
-        maxWidth: '100%',
-        maxHeight: '88vh',
+        position: 'fixed',
+        top: '50%',
+        left: '50%',
+        transform: 'translate(-50%, -50%)',
+        width: 'min(420px, calc(100vw - 32px))',
+        maxWidth: 'calc(100vw - 32px)',
+        maxHeight: '86vh',
         overflowY: 'auto',
         boxSizing: 'border-box',
+    });
+
+    // 运行时校验：若某些安卓宿主把 fixed 定位破坏（弹窗会跑到页面顶部），
+    // 自动改用“绝对定位 + 当前滚动位置”把它放到可视区中央。
+    requestAnimationFrame(() => {
+        const r = dialogBox.getBoundingClientRect();
+        const wantTop = Math.max(12, Math.round((window.innerHeight - r.height) / 2));
+        const wantLeft = Math.max(12, Math.round((window.innerWidth - r.width) / 2));
+        if (Math.abs(r.top - wantTop) > 24 || Math.abs(r.left - wantLeft) > 24) {
+            const scrollTop = window.pageYOffset
+                || document.documentElement.scrollTop
+                || document.body.scrollTop
+                || 0;
+            const scrollLeft = window.pageXOffset
+                || document.documentElement.scrollLeft
+                || document.body.scrollLeft
+                || 0;
+            forceInline(dialogBox, {
+                position: 'absolute',
+                top: (scrollTop + wantTop) + 'px',
+                left: (scrollLeft + wantLeft) + 'px',
+                right: 'auto',
+                bottom: 'auto',
+                transform: 'none',
+            });
+        }
     });
 
     const close = () => overlay.remove();
