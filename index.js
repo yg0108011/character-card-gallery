@@ -26,6 +26,10 @@
  * v2.6.2：编辑弹窗改成直接在“屏幕视口”居中（top/left 50% + translate），不再依赖
  *   flex 居中；并加了运行时检测，若 fixed 定位仍失效，自动回退为按当前滚动位置
  *   绝对定位到可视区中央，彻底避免弹窗卡在页面顶部。
+ *
+ * v2.7.0：标签编辑改为“已保存标签胶囊 + 输入框”的形式——标签区在上、输入框在下，
+ *   每个标签胶囊随机配色、后面带 X 可单独删除；去掉“用逗号分隔”的提示文字；
+ *   并修复点“保存”后偶发跳回聊天界面的问题（阻止幽灵点击）。
  */
 
 import {
@@ -47,7 +51,7 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
-const VERSION = '2.6.2';
+const VERSION = '2.7.0';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
@@ -113,6 +117,15 @@ function uuid() {
 
 function eqCI(a, b) {
     return String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase();
+}
+
+/* 标签胶囊的随机配色（深色主题下也能看清白字的柔和色） */
+const TAG_COLORS = [
+    '#e05d5d', '#e8843c', '#c9a227', '#4e9f5a', '#2f9e8f',
+    '#3a86c8', '#6c5ce7', '#a05eb5', '#d64f9f', '#e0679c',
+];
+function randomTagColor() {
+    return TAG_COLORS[Math.floor(Math.random() * TAG_COLORS.length)];
 }
 
 function getTagsForCharacter(chid) {
@@ -509,7 +522,11 @@ function openEditDialog(chid) {
     if (!character) return;
 
     const note = getNote(character);
-    const currentTags = getTagsForCharacter(chid).map(t => t.name);
+    // 本次编辑的标签工作列表：每个标签带一个随机颜色（仅在弹窗内展示用）
+    const workingTags = getTagsForCharacter(chid).map(t => ({
+        name: t.name,
+        color: randomTagColor(),
+    }));
 
     const overlay = $(`
         <div class="card-feed-dialog-overlay">
@@ -518,8 +535,12 @@ function openEditDialog(chid) {
                     <span class="card-feed-dialog-name">${escapeHtml(character.name)}</span>
                     <button type="button" class="fa-solid fa-xmark card-feed-dialog-close" title="关闭"></button>
                 </div>
-                <label class="card-feed-dialog-label" for="card-feed-dialog-tags">标签（用逗号分隔，不填则不显示）</label>
-                <input id="card-feed-dialog-tags" class="text_pole card-feed-dialog-input" type="text" value="${escapeHtml(currentTags.join(', '))}" placeholder="例如：闷骚, 冷脸萌" autocomplete="off">
+                <label class="card-feed-dialog-label">标签</label>
+                <div class="ccg-dialog-tag-list"></div>
+                <div class="ccg-dialog-tag-input-row">
+                    <input id="card-feed-dialog-tags" class="text_pole card-feed-dialog-input" type="text" placeholder="输入标签后点添加" autocomplete="off">
+                    <button type="button" class="menu_button ccg-dialog-tag-add">添加</button>
+                </div>
                 <label class="card-feed-dialog-label" for="card-feed-dialog-note">备注（不填则不显示）</label>
                 <textarea id="card-feed-dialog-note" class="text_pole card-feed-dialog-input card-feed-dialog-note" rows="4" placeholder="写一句属于这个角色的备注">${escapeHtml(note)}</textarea>
                 <div class="card-feed-dialog-foot">
@@ -593,35 +614,104 @@ function openEditDialog(chid) {
         }
     });
 
-    const close = () => overlay.remove();
+    const tagListEl = overlay[0].querySelector('.ccg-dialog-tag-list');
+    const tagInputEl = overlay[0].querySelector('#card-feed-dialog-tags');
+
+    function renderTagChips() {
+        tagListEl.innerHTML = '';
+        if (!workingTags.length) {
+            const empty = document.createElement('div');
+            empty.className = 'ccg-dialog-tag-empty';
+            empty.textContent = '还没有标签';
+            tagListEl.appendChild(empty);
+            return;
+        }
+        workingTags.forEach((t, i) => {
+            const chip = document.createElement('span');
+            chip.className = 'ccg-dialog-tag';
+            chip.style.setProperty('background', t.color);
+            const nameEl = document.createElement('span');
+            nameEl.className = 'ccg-dialog-tag-name';
+            nameEl.textContent = t.name;
+            const x = document.createElement('button');
+            x.type = 'button';
+            x.className = 'ccg-dialog-tag-x fa-solid fa-xmark';
+            x.setAttribute('aria-label', '删除标签 ' + t.name);
+            x.addEventListener('click', (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                workingTags.splice(i, 1);
+                renderTagChips();
+            });
+            chip.append(nameEl, x);
+            tagListEl.appendChild(chip);
+        });
+    }
+
+    function addTagsFromInput() {
+        const raw = String(tagInputEl.value || '').trim();
+        if (!raw) return;
+        const parts = raw.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+        for (const p of parts) {
+            if (!workingTags.some(t => eqCI(t.name, p))) {
+                workingTags.push({ name: p, color: randomTagColor() });
+            }
+        }
+        tagInputEl.value = '';
+        renderTagChips();
+    }
+
+    renderTagChips();
+
+    overlay.find('.ccg-dialog-tag-add').on('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        addTagsFromInput();
+        $(tagInputEl).trigger('focus');
+    });
+    $(tagInputEl).on('keydown', (e) => {
+        if (e.key === 'Enter' && !e.isComposing) {
+            e.preventDefault();
+            addTagsFromInput();
+        }
+    });
+
+    // 关闭弹窗时先禁用指针事件、再延迟移除，吞掉手机端“点掉弹窗后落到底下卡片”的幽灵点击
+    const close = () => {
+        overlay.css('pointer-events', 'none');
+        setTimeout(() => overlay.remove(), 80);
+    };
 
     overlay.on('click', (e) => {
         if (e.target === overlay[0]) close();
     });
-    overlay.find('.card-feed-dialog-close, .card-feed-dialog-cancel').on('click', close);
-    overlay.find('.card-feed-open-editor').on('click', () => {
+    overlay.find('.card-feed-dialog-close, .card-feed-dialog-cancel').on('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+    });
+    overlay.find('.card-feed-open-editor').on('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
         close();
         try {
             setCharacterId(chid);
             select_selected_character(chid);
-        } catch (e) {
-            console.error('[card-gallery] 打开酒馆编辑器失败', e);
+        } catch (err) {
+            console.error('[card-gallery] 打开酒馆编辑器失败', err);
         }
     });
-    overlay.find('.card-feed-dialog-save').on('click', async () => {
-        const tagValue = String(overlay.find('#card-feed-dialog-tags').val() ?? '');
+    overlay.find('.card-feed-dialog-save').on('click', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        addTagsFromInput();
+        const newTags = workingTags.map(t => t.name);
         const noteValue = String(overlay.find('#card-feed-dialog-note').val() ?? '');
-        const newTags = tagValue
-            .split(/[,，]/)
-            .map(s => s.trim())
-            .filter(Boolean)
-            .filter((v, i, arr) => arr.findIndex(x => eqCI(x, v)) === i);
-
         await saveCharacterMeta(chid, newTags, noteValue);
         close();
     });
 
-    overlay.find('#card-feed-dialog-tags').trigger('focus');
+    $(tagInputEl).trigger('focus');
 }
 
 /* ------------------------------------------------------------------ *

@@ -1,8 +1,7 @@
 /* ==================================================================
    角色卡画廊 —— 跟随酒馆主题美化
    所有颜色 / 字体 / 字号均使用酒馆主题变量，自动跟随用户的美化设置。
-   v2.6.2：编辑弹窗改为在屏幕视口居中（top/left 50% + translate），并支持运行时
-   回退到绝对定位居中，兼容安卓宿主。
+   v2.7.0：标签编辑改为“已保存标签胶囊（随机配色 + X 删除）+ 输入框”形式；弹窗视口居中。
    ================================================================== */
 
 /* ---------- 只隐藏分页条 ---------- */
@@ -397,6 +396,72 @@
 .card-feed-dialog-note {
     resize: vertical !important;
     min-height: 72px !important;
+}
+/* 已保存标签胶囊区（位于“标签”标题下方、输入框上方） */
+.ccg-dialog-tag-list {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 6px !important;
+    min-height: 34px !important;
+    padding: 6px !important;
+    border: 1px dashed var(--SmartThemeBorderColor) !important;
+    border-radius: 10px !important;
+    box-sizing: border-box !important;
+}
+.ccg-dialog-tag-empty {
+    font-family: inherit !important;
+    font-size: calc(var(--mainFontSize) * 0.85) !important;
+    color: var(--SmartThemeEmColor) !important;
+}
+.ccg-dialog-tag {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    padding: 4px 6px 4px 12px !important;
+    border-radius: 999px !important;
+    color: #ffffff !important;
+    font-family: inherit !important;
+    font-size: calc(var(--mainFontSize) * 0.85) !important;
+    line-height: 1.2 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+}
+.ccg-dialog-tag-name {
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+.ccg-dialog-tag-x {
+    flex: 0 0 auto !important;
+    width: 16px !important;
+    height: 16px !important;
+    border-radius: 50% !important;
+    border: none !important;
+    background: rgba(255, 255, 255, 0.30) !important;
+    color: #ffffff !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer !important;
+    font-size: 10px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+.ccg-dialog-tag-input-row {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+}
+.ccg-dialog-tag-input-row .card-feed-dialog-input {
+    flex: 1 !important;
+    min-width: 0 !important;
+}
+.ccg-dialog-tag-add {
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+    font-family: inherit !important;
+    font-size: var(--mainFontSize) !important;
 }
 .card-feed-dialog-foot {
     display: flex !important;
