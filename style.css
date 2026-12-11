@@ -154,8 +154,11 @@
     font-size: var(--mainFontSize) !important;
 }
 
-/* 功能按钮行：展开显示在上方 */
+/* 功能按钮行：展开显示在上方，窄屏自动换行不重叠 */
 #rm_button_bar {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
     gap: 6px !important;
     margin: 0 0 6px 0 !important;
 }
@@ -201,14 +204,15 @@
     aspect-ratio: 3 / 4 !important;
     border-radius: 14px !important;
     overflow: hidden !important;
-    border: 1px solid var(--SmartThemeBorderColor) !important;
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
     background: var(--SmartThemeBlurTintColor) !important;
     cursor: pointer !important;
-    transition: transform 0.15s ease, box-shadow 0.15s ease !important;
+    transition: transform 0.15s ease !important;
 }
 .character_select.card-feed-item:hover {
     transform: translateY(-2px) !important;
-    box-shadow: 0 8px 22px var(--SmartThemeShadowColor) !important;
 }
 
 /* 背景大图 = 角色头像 */

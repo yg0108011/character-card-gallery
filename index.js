@@ -113,8 +113,8 @@ function buildHeader() {
         const input = $('<input>', {
             type: 'search',
             placeholder: '搜索角色名或标签…',
-            autocomplete: 'off',
         });
+        input.attr('autocomplete', 'off');
         const clear = $('<i>', {
             class: 'fa-solid fa-xmark card-feed-search-clear',
             title: '清空搜索',
