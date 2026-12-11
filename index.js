@@ -24,6 +24,8 @@ import { extension_settings } from '../../../../scripts/extensions.js';
 import { tags, tag_map } from '../../../../scripts/tags.js';
 import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 
+console.log('[character-card-gallery] 模块已开始加载');
+
 const extensionName = 'character-card-gallery';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
@@ -413,33 +415,47 @@ function ensureLargePageSize() {
  * 启动
  * ------------------------------------------------------------------ */
 jQuery(async () => {
-    loadSettings();
-    buildHeader();
-
-    const pageSizeChanged = ensureLargePageSize();
-    if (pageSizeChanged) {
+    // 诊断提示：如果插件 JS 正常执行，页面顶部会短暂出现一条绿色横幅
+    const showDiag = (msg, isError = false) => {
         try {
+            const el = document.createElement('div');
+            el.textContent = msg;
+            el.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:999999;text-align:center;padding:8px 10px;font-size:14px;line-height:1.5;color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.45);background:' + (isError ? '#d93025' : '#1a9c6e') + ';';
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), isError ? 15000 : 6000);
+        } catch (e) { /* ignore */ }
+    };
+
+    showDiag('✅ 角色卡画廊插件已加载');
+
+    try {
+        loadSettings();
+        buildHeader();
+
+        const pageSizeChanged = ensureLargePageSize();
+        if (pageSizeChanged) {
             await printCharacters(true);
-        } catch (e) {
-            console.warn('[card-gallery] 初次重绘失败', e);
         }
-    }
 
-    // 角色列表每次重绘后重新装饰卡片
-    eventSource.on(event_types.CHARACTER_PAGE_LOADED, () => {
-        decorateCards();
-    });
-
-    decorateCards();
-
-    // 兜底：列表 DOM 变化时重新装饰
-    const block = document.querySelector('#rm_print_characters_block');
-    if (block) {
-        let timer = null;
-        const observer = new MutationObserver(() => {
-            clearTimeout(timer);
-            timer = setTimeout(decorateCards, 80);
+        // 角色列表每次重绘后重新装饰卡片
+        eventSource.on(event_types.CHARACTER_PAGE_LOADED, () => {
+            decorateCards();
         });
-        observer.observe(block, { childList: true });
+
+        decorateCards();
+
+        // 兜底：列表 DOM 变化时重新装饰
+        const block = document.querySelector('#rm_print_characters_block');
+        if (block) {
+            let timer = null;
+            const observer = new MutationObserver(() => {
+                clearTimeout(timer);
+                timer = setTimeout(decorateCards, 80);
+            });
+            observer.observe(block, { childList: true });
+        }
+    } catch (err) {
+        console.error('[character-card-gallery] 初始化失败', err);
+        showDiag('❌ 角色卡画廊插件出错：' + (err && err.message ? err.message : String(err)), true);
     }
 });
