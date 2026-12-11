@@ -8,7 +8,7 @@
     display: none !important;
 }
 
-/* ---------- 顶部工具栏（酒馆按钮 + 搜索框 + 功能菜单） ---------- */
+/* ---------- 顶部工具栏（酒馆按钮 + 搜索框） ---------- */
 #right-nav-panel-tabs {
     display: flex !important;
     flex-wrap: wrap !important;
@@ -78,121 +78,17 @@
     display: inline-block !important;
 }
 
-/* 功能菜单按钮：纯图标，不加圆圈/底色 */
-#card-feed-menu-btn {
-    flex: 0 0 auto !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    width: auto !important;
-    height: auto !important;
-    padding: 2px 6px !important;
-    border: none !important;
-    outline: none !important;
-    background: transparent !important;
-    color: var(--SmartThemeBodyColor) !important;
-    cursor: pointer !important;
-    font-size: var(--mainFontSize) !important;
-}
-
-/* 放出来的“导入角色卡 / 外链导入”按钮：纯图标，不加圆圈/底色 */
-#right-nav-panel-tabs .card-feed-visible-action {
-    flex: 0 0 auto !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    width: auto !important;
-    height: auto !important;
-    padding: 2px 6px !important;
-    margin: 0 !important;
-    border: none !important;
-    outline: none !important;
-    background: transparent !important;
-    color: var(--SmartThemeBodyColor) !important;
-    cursor: pointer !important;
-    font-size: var(--mainFontSize) !important;
-    opacity: 1 !important;
-}
-
-/* 功能菜单下拉 */
-#card-feed-menu {
-    display: none !important;
-    position: fixed !important;
-    z-index: 100000 !important;
-    min-width: 180px !important;
-    padding: 6px !important;
-    border-radius: 10px !important;
-    border: 1px solid var(--SmartThemeBorderColor) !important;
-    background: var(--SmartThemeBlurTintColor) !important;
-    box-shadow: 0 6px 24px var(--SmartThemeShadowColor) !important;
-    flex-direction: column !important;
-    gap: 4px !important;
-}
-#card-feed-menu.open {
-    display: flex !important;
-}
-#card-feed-menu .card-feed-menu-row {
-    display: flex !important;
-    align-items: center !important;
-    gap: 8px !important;
-    padding: 5px 8px !important;
-    border-radius: 8px !important;
-}
-#card-feed-menu .card-feed-menu-label {
-    flex: 0 0 auto !important;
-    font-family: inherit !important;
-    font-size: var(--mainFontSize) !important;
-    color: var(--SmartThemeBodyColor) !important;
-}
-/* 菜单里的图标按钮（新建 / 群聊） */
-#card-feed-menu .menu_button {
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    width: calc(var(--mainFontSize) * 1.6) !important;
-    height: calc(var(--mainFontSize) * 1.6) !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    border: none !important;
-    background: transparent !important;
-    color: var(--SmartThemeBodyColor) !important;
-    cursor: pointer !important;
-    font-size: var(--mainFontSize) !important;
-    font-family: inherit !important;
-}
-
-/* 酒馆原生功能按钮行 + 原生搜索栏：不显示 */
-#rm_button_bar,
-#form_character_search_form {
+/* 只隐藏不需要的：排序框、搜索图标、原生搜索栏；
+   新建 / 导入 / 外链导入 / 群聊 这些酒馆原生按钮保持显示 */
+#form_character_search_form,
+#character_sort_order,
+#rm_button_search {
     display: none !important;
 }
 
-/* 收藏 / 群聊 / 标签筛选条：默认收起，点“更多”→“筛选”时展开（换行不重叠） */
+/* 收藏 / 群聊 / 标签筛选条：默认收起 */
 #charListFixedTop .rm_tag_controls.card-feed-filters-hidden {
     display: none !important;
-}
-#charListFixedTop .rm_tag_controls {
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: stretch !important;
-    gap: 4px !important;
-    width: 100% !important;
-    box-sizing: border-box !important;
-}
-#charListFixedTop .rm_tag_controls > .tags {
-    display: flex !important;
-    flex-direction: row !important;
-    flex-wrap: wrap !important;
-    align-items: center !important;
-    gap: 4px !important;
-    max-width: 100% !important;
-}
-#card-feed-menu .card-feed-filter-row {
-    cursor: pointer !important;
-}
-#card-feed-menu .card-feed-filter-row .card-feed-filter-toggle {
-    font-size: var(--mainFontSize) !important;
-    color: var(--SmartThemeBodyColor) !important;
 }
 
 /* 若 token 信息栏出现，让其独占一行 */
@@ -224,18 +120,17 @@
     grid-column: 1 / -1 !important;
 }
 
-/* ---------- 单张角色卡（大图卡片，用 grid 重叠、不用 absolute） ---------- */
+/* ---------- 单张角色卡（大图卡片） ---------- */
 .character_select.card-feed-item {
     position: relative !important;
     display: grid !important;
     grid-template-columns: 1fr !important;
-    grid-template-rows: 1fr !important;
+    grid-template-rows: auto !important;
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
     margin: 0 !important;
     padding: 0 !important;
-    aspect-ratio: 3 / 4 !important;
     border-radius: 14px !important;
     overflow: hidden !important;
     border: none !important;
@@ -253,20 +148,22 @@
     box-shadow: none !important;
 }
 
-/* 背景大图 = 角色头像 */
+/* 背景大图 = 角色头像：头像用 aspect-ratio 撑起卡片高度，
+   文字区放进同一 grid 格子贴底，不用 absolute 定位，卡片彼此不会重叠 */
 .character_select.card-feed-item > .avatar {
     grid-column: 1 / 2 !important;
     grid-row: 1 / 2 !important;
-    align-self: stretch !important;
+    align-self: start !important;
     justify-self: stretch !important;
     width: 100% !important;
-    height: 100% !important;
+    height: auto !important;
+    aspect-ratio: 3 / 4 !important;
     min-width: 0 !important;
-    min-height: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
     border-radius: 0 !important;
     z-index: 0 !important;
+    overflow: hidden !important;
 }
 .character_select.card-feed-item > .avatar img {
     display: block !important;

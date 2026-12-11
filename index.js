@@ -2,13 +2,12 @@
  * 酒馆角色卡画廊插件
  * ===================
  * 作用：不额外生成界面，直接改造 SillyTavern「角色管理」面板中的角色卡列表：
- *   1. 保留顶部“酒馆按钮”（当前角色名），把排序下拉框和搜索图标收纳进旁边的“更多”按钮；
- *   2. 在按钮上方新增一个搜索框，支持按“角色名 / 标签”搜索；
- *   3. 原有功能按钮（新建 / 导入 / 外链导入 / 分组）保持展开显示在上方；
- *   4. 删除分页条；
- *   5. 把角色卡改成大图卡片：背景大图为角色头像，底部依次为 标签 / 名字 / 备注，
+ *   1. 保留顶部“酒馆按钮”（当前角色名）与酒馆原生功能按钮（新建/导入/外链/群聊）；
+ *   2. 新增一个搜索框，支持按“角色名 / 标签”搜索；
+ *   3. 隐藏不需要的：排序框、搜索图标、原生搜索栏、分页条、收藏·群聊·标签筛选条；
+ *   4. 把角色卡改成两列大图卡片：背景大图为角色头像，底部依次为 标签 / 名字 / 备注，
  *      右上角有一个悬浮时出现的隐形编辑按钮，可编辑标签、备注；
- *   6. 颜色、字体、字号全部使用酒馆主题变量，跟随酒馆美化。
+ *   5. 颜色、字体、字号全部使用酒馆主题变量，跟随酒馆美化。
  */
 
 import {
@@ -106,21 +105,8 @@ function getTagsForCharacter(chid) {
 /* ------------------------------------------------------------------ *
  * 顶部工具栏改造
  * ------------------------------------------------------------------ */
-/* 把一个酒馆原生控件收进“更多”菜单：图标 + 文字，点整行都触发，点完自动收起 */
-function addMenuItem(menu, selector, label) {
-    const el = $(selector);
-    if (!el.length) return;
-    const row = $('<div>', { class: 'card-feed-menu-row', role: 'button' });
-    row.append(el, $('<span>', { class: 'card-feed-menu-label', text: label }));
-    row.on('click', function (e) {
-        if (!$(e.target).closest('#' + el.attr('id')).length) {
-            el.trigger('click');
-        }
-        menu.removeClass('open');
-    });
-    menu.append(row);
-}
-
+/* 只新增一个搜索框；功能按钮用酒馆原生按钮（新建/导入/外链/群聊），
+   不再做任何“收纳进更多菜单”的处理。 */
 function buildHeader() {
     // 1) 搜索框：放在酒馆按钮（当前角色名）上方，按角色名 / 标签搜索
     if (!$('#card-feed-search').length) {
@@ -158,65 +144,12 @@ function buildHeader() {
         });
     }
 
-    // 2) “更多”按钮：只收纳不需要常用的按钮（新建角色 / 新建群聊 / 筛选）
-    if (!$('#card-feed-menu-btn').length) {
-        const btn = $('<button>', {
-            id: 'card-feed-menu-btn',
-            type: 'button',
-            class: 'card-feed-menu-btn fa-solid fa-ellipsis',
-            title: '更多',
-        });
-        const menu = $('<div>', { id: 'card-feed-menu', class: 'card-feed-menu' });
-
-        btn.insertAfter($('#rm_button_selected_ch'));
-        menu.appendTo(document.body);
-
-        // 常用的：导入角色卡 + 外链导入，放出来
-        $('#character_import_button').insertBefore(btn).addClass('card-feed-visible-action');
-        $('#external_import_button').insertBefore(btn).addClass('card-feed-visible-action');
-
-        // 不常用的：新建角色 + 新建群聊，收进菜单
-        addMenuItem(menu, '#rm_button_create', '新建角色');
-        addMenuItem(menu, '#rm_button_group_chats', '新建群聊');
-
-        // 收藏 / 群聊 / 标签筛选：收进菜单
-        const filterToggle = $('<div>', { class: 'card-feed-menu-row card-feed-filter-row', role: 'button' });
-        filterToggle.append(
-            $('<i>', { class: 'fa-solid fa-filter card-feed-filter-toggle', title: '收藏 / 群聊 / 标签 筛选' }),
-            $('<span>', { class: 'card-feed-menu-label', text: '筛选' }),
-        );
-        menu.append(filterToggle);
-
-        // 原生按钮行、原生搜索栏、排序框都不需要了
-        $('#rm_button_bar').hide();
-        $('#form_character_search_form').hide();
-        $('#character_sort_order').hide();
-        $('#charListFixedTop .rm_tag_controls').addClass('card-feed-filters-hidden');
-
-        const closeMenu = () => menu.removeClass('open');
-
-        btn.on('click', function (e) {
-            e.stopPropagation();
-            const rect = this.getBoundingClientRect();
-            menu.css({
-                left: Math.max(8, Math.round(rect.left)),
-                top: Math.round(rect.bottom + 6),
-            });
-            menu.toggleClass('open');
-        });
-
-        filterToggle.on('click', function (e) {
-            e.stopPropagation();
-            $('#charListFixedTop .rm_tag_controls').toggleClass('card-feed-filters-hidden');
-            closeMenu();
-        });
-
-        $(document).on('click', function (e) {
-            if (!$(e.target).closest('#card-feed-menu-btn, #card-feed-menu').length) {
-                closeMenu();
-            }
-        });
-    }
+    // 2) 恢复酒馆原生按钮行，只隐藏不需要的：排序框、搜索图标、原生搜索栏、筛选条
+    $('#rm_button_bar').show();
+    $('#character_sort_order').hide();
+    $('#rm_button_search').hide();
+    $('#form_character_search_form').hide();
+    $('#charListFixedTop .rm_tag_controls').addClass('card-feed-filters-hidden');
 }
 
 /* ------------------------------------------------------------------ *
@@ -460,7 +393,7 @@ jQuery(() => {
     // 1) 读取设置
     safe('设置', loadSettings);
 
-    // 2) 顶部工具栏：新增搜索框 + 酒馆按钮旁“更多”菜单（收纳排序/搜索）
+    // 2) 顶部工具栏：新增搜索框；保留酒馆原生按钮，隐藏不需要的排序/搜索/筛选条
     safe('工具栏', buildHeader);
 
     // 3) 立即美化一次角色卡（隐藏版本号、加大卡片、加编辑按钮）
