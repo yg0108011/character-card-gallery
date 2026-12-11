@@ -2,6 +2,7 @@
    角色卡画廊 —— 跟随酒馆主题美化
    所有颜色 / 字体 / 字号均使用酒馆主题变量，自动跟随用户的美化设置。
    v2.11.0：收藏按钮换成小猫图标，已收藏持续显示；移除扩展程序面板项与诊断样式。
+   v2.12.0：收藏小猫图标放大约 2 倍并改银白色。
    ================================================================== */
 
 /* ---------- 只隐藏分页条 ---------- */
@@ -356,19 +357,19 @@
     opacity: 1 !important;
 }
 
-/* 收藏按钮：卡片左上角；未收藏默认隐形、按下/聚焦时显示；已收藏持续显示小猫图标，
+/* 收藏按钮：卡片左上角；未收藏默认隐形、按下/聚焦时显示；已收藏持续显示银白色小猫图标，
    再次点击取消收藏 */
 #rm_print_characters_block .ccg-card .ccg-fav {
     position: absolute !important;
     top: 8px !important;
     left: 8px !important;
     z-index: 2 !important;
-    width: calc(var(--mainFontSize) * 1.8) !important;
-    height: calc(var(--mainFontSize) * 1.8) !important;
+    width: calc(var(--mainFontSize) * 2.6) !important;
+    height: calc(var(--mainFontSize) * 2.6) !important;
     border-radius: 999px !important;
     border: none !important;
     background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 72%, transparent) !important;
-    color: var(--SmartThemeBodyColor) !important;
+    color: #e6e8ee !important;
     opacity: 0 !important;
     transition: opacity 0.15s ease !important;
     display: inline-flex !important;
@@ -381,8 +382,8 @@
     box-shadow: none !important;
 }
 #rm_print_characters_block .ccg-card .ccg-fav svg {
-    width: 1em !important;
-    height: 1em !important;
+    width: 2em !important;
+    height: 2em !important;
     display: block !important;
 }
 #rm_print_characters_block .ccg-card .ccg-fav:active,
@@ -390,7 +391,7 @@
     opacity: 1 !important;
 }
 #rm_print_characters_block .ccg-card .ccg-fav.ccg-fav-on {
-    color: #ffc107 !important;
+    color: #e6e8ee !important;
     opacity: 1 !important;
 }
 
