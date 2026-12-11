@@ -201,8 +201,8 @@
 #rm_print_characters_block .ccg-grid {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 8px !important;
-    padding: 8px !important;
+    gap: 4px !important;
+    padding: 4px !important;
     align-items: start !important;
     align-content: start !important;
     width: 100% !important;
@@ -219,7 +219,7 @@
     height: auto !important;
     margin: 0 !important;
     padding: 0 !important;
-    border-radius: 14px !important;
+    border-radius: 8px !important;
     overflow: hidden !important;
     border: none !important;
     outline: none !important;

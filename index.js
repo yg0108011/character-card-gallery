@@ -102,6 +102,10 @@
  * v2.13.7：
  *   1. 再加大下移到 0.82em，使三条横线按钮最下面一条线与“楚”字最下面平齐；
  *   2. 角色详情页按钮沿用相同偏移。
+ *
+ * v2.13.8：
+ *   1. 角色卡网格间距收紧：列/行间距和外围留白从 8px 调整为 4px；
+ *   2. 卡片圆角从 14px 调整为 8px，更接近小红书卡片观感。
  */
 
 import {
@@ -123,7 +127,7 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
-const VERSION = '2.13.7';
+const VERSION = '2.13.8';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
@@ -562,7 +566,7 @@ function styleCcgCard(card, media, img, overlay) {
         margin: '0',
         padding: '0',
         overflow: 'hidden',
-        borderRadius: '14px',
+        borderRadius: '8px',
         boxSizing: 'border-box',
         border: 'none',
         background: 'transparent',
@@ -771,15 +775,15 @@ function renderCards(force) {
         display: 'grid',
         gridTemplateColumns: 'repeat(2, minmax(0px, 1fr))',
         gridAutoRows: 'auto',
-        columnGap: '8px',
-        rowGap: '8px',
+        columnGap: '4px',
+        rowGap: '4px',
         alignItems: 'start',
         alignContent: 'start',
         justifyContent: 'start',
         width: '100%',
         minWidth: '0',
         margin: '0',
-        padding: '8px',
+        padding: '4px',
         boxSizing: 'border-box',
     });
 
