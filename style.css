@@ -3,6 +3,7 @@
    所有颜色 / 字体 / 字号均使用酒馆主题变量，自动跟随用户的美化设置。
    v2.11.0：收藏按钮换成小猫图标，已收藏持续显示；移除扩展程序面板项与诊断样式。
    v2.12.0：收藏小猫图标放大约 2 倍并改银白色。
+   v2.13.0：收藏小猫按钮去掉圆底/底色，只保留小猫图标。
    ================================================================== */
 
 /* ---------- 只隐藏分页条 ---------- */
@@ -368,7 +369,7 @@
     height: calc(var(--mainFontSize) * 2.6) !important;
     border-radius: 999px !important;
     border: none !important;
-    background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 72%, transparent) !important;
+    background: transparent !important;
     color: #e6e8ee !important;
     opacity: 0 !important;
     transition: opacity 0.15s ease !important;
