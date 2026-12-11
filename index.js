@@ -26,7 +26,7 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
-const VERSION = '2.3.0';
+const VERSION = '2.3.1';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
@@ -310,16 +310,25 @@ function ensureEditButton(card) {
 }
 
 /* 头像高度：按“列宽 × 1.5”写成像素值。
-   不用 CSS 百分比 / aspect-ratio / padding-top，是因为用户的安卓 WebView 对这些支持不稳定；
-   用 JS 读实际列宽再写像素高度，最可靠，网格行高从第一帧开始就是对的。 */
+   用 JS 读实际列宽再写像素高度，最可靠；这里用 inline + !important，
+   保证任何第三方主题 / 其它扩展的 !important 都盖不过它。 */
 function sizeAvatars() {
     const block = document.getElementById('rm_print_characters_block');
     if (!block) return;
     block.querySelectorAll('.character_select.card-feed-item').forEach((el) => {
-        const av = el.querySelector(':scope > .avatar');
-        const w = el.clientWidth;
-        if (av && w > 0) {
-            av.style.height = Math.round(w * 1.5) + 'px';
+        try {
+            let av = null;
+            try { av = el.querySelector(':scope > .avatar'); } catch (e) { av = null; }
+            if (!av || av.parentElement !== el) av = el.querySelector('.avatar');
+            const w = el.clientWidth;
+            if (av && w > 0) {
+                const px = Math.round(w * 1.5) + 'px';
+                av.style.setProperty('height', px, 'important');
+                av.style.setProperty('max-height', px, 'important');
+                av.style.setProperty('min-height', px, 'important');
+            }
+        } catch (e) {
+            console.warn('[character-card-gallery] 设置头像高度失败', e);
         }
     });
 }
