@@ -1,7 +1,7 @@
 /* ==================================================================
    角色卡画廊 —— 跟随酒馆主题美化
    所有颜色 / 字体 / 字号均使用酒馆主题变量，自动跟随用户的美化设置。
-   v2.10.0：收藏按钮 + 收藏优先排序；编辑保存后停在当前卡；导入/外链/···与角色名同行。
+   v2.11.0：收藏按钮换成小猫图标，已收藏持续显示；移除扩展程序面板项与诊断样式。
    ================================================================== */
 
 /* ---------- 只隐藏分页条 ---------- */
@@ -356,7 +356,8 @@
     opacity: 1 !important;
 }
 
-/* 收藏按钮：卡片左上角；默认隐形，按下/聚焦时才显示（已收藏用金色星） */
+/* 收藏按钮：卡片左上角；未收藏默认隐形、按下/聚焦时显示；已收藏持续显示小猫图标，
+   再次点击取消收藏 */
 #rm_print_characters_block .ccg-card .ccg-fav {
     position: absolute !important;
     top: 8px !important;
@@ -379,12 +380,18 @@
     padding: 0 !important;
     box-shadow: none !important;
 }
+#rm_print_characters_block .ccg-card .ccg-fav svg {
+    width: 1em !important;
+    height: 1em !important;
+    display: block !important;
+}
 #rm_print_characters_block .ccg-card .ccg-fav:active,
 #rm_print_characters_block .ccg-card .ccg-fav:focus-visible {
     opacity: 1 !important;
 }
 #rm_print_characters_block .ccg-card .ccg-fav.ccg-fav-on {
     color: #ffc107 !important;
+    opacity: 1 !important;
 }
 
 /* 搜索命中的隐藏（display 由 index.js 直接写 inline，这里兜底） */
@@ -538,59 +545,4 @@
 }
 .card-feed-dialog-foot .menu_button {
     margin: 0 !important;
-}
-
-/* ---------- 扩展程序面板：插件名 + 诊断按钮 ---------- */
-#ccg-settings-panel .inline-drawer-header {
-    font-family: inherit !important;
-}
-#ccg-settings-panel .ccg-settings-version {
-    margin-left: 8px !important;
-    font-size: calc(var(--mainFontSize) * 0.8) !important;
-    color: var(--SmartThemeEmColor) !important;
-    font-weight: normal !important;
-}
-#ccg-settings-panel .ccg-settings-row {
-    display: flex !important;
-    flex-wrap: wrap !important;
-    gap: 8px !important;
-    margin-bottom: 8px !important;
-}
-#ccg-settings-panel .ccg-settings-row .menu_button {
-    margin: 0 !important;
-    font-family: inherit !important;
-    font-size: var(--mainFontSize) !important;
-}
-#ccg-diag-result {
-    padding: 8px 10px !important;
-    border-radius: 8px !important;
-    border: 1px solid var(--SmartThemeBorderColor) !important;
-    background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 50%, transparent) !important;
-    font-family: inherit !important;
-    font-size: calc(var(--mainFontSize) * 0.85) !important;
-    color: var(--SmartThemeBodyColor) !important;
-    line-height: 1.5 !important;
-    white-space: pre-wrap !important;
-    word-break: break-all !important;
-}
-#ccg-diag-result .ccg-diag-head {
-    font-weight: 700 !important;
-    margin-bottom: 4px !important;
-}
-#ccg-diag-result .ccg-diag-ok {
-    color: var(--success, #2ecc71) !important;
-}
-#ccg-diag-result .ccg-diag-bad {
-    color: var(--error, #e74c3c) !important;
-}
-#ccg-diag-result .ccg-diag-time {
-    font-size: calc(var(--mainFontSize) * 0.75) !important;
-    color: var(--SmartThemeEmColor) !important;
-    margin-bottom: 6px !important;
-}
-#ccg-diag-result .ccg-diag-line {
-    margin: 1px 0 !important;
-}
-#ccg-diag-result .ccg-diag-error {
-    color: var(--error, #e74c3c) !important;
 }
