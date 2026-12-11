@@ -1,7 +1,8 @@
 /* ==================================================================
    角色卡画廊 —— 跟随酒馆主题美化
    所有颜色 / 字体 / 字号均使用酒馆主题变量，自动跟随用户的美化设置。
-   v2.6.0：图片铺满卡片，名字/备注/标签叠在图片底部；标签带橙色圆点。
+   v2.6.1：图片铺满卡片，名字/备注/标签叠在图片底部；标签带橙色圆点（可换色）；
+   编辑弹窗改为显式居中遮罩层，兼容安卓 WebView。
    ================================================================== */
 
 /* ---------- 只隐藏分页条 ---------- */
@@ -186,6 +187,7 @@
     background: var(--SmartThemeBlurTintColor) !important;
     cursor: pointer !important;
     box-sizing: border-box !important;
+    --ccg-tag-dot-color: #ff8038 !important;
 }
 
 #rm_print_characters_block .ccg-media {
@@ -252,7 +254,7 @@
     width: 5px !important;
     height: 5px !important;
     border-radius: 50% !important;
-    background: #ff8038 !important;
+    background: var(--ccg-tag-dot-color, #ff8038) !important;
     flex: 0 0 auto !important;
 }
 #rm_print_characters_block .ccg-card .ccg-tag-label {
@@ -329,13 +331,19 @@
 /* ---------- 编辑弹窗 ---------- */
 .card-feed-dialog-overlay {
     position: fixed !important;
-    inset: 0 !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
     z-index: 100001 !important;
     background: rgba(0, 0, 0, 0.55) !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
     padding: 16px !important;
+    box-sizing: border-box !important;
 }
 .card-feed-dialog {
     width: min(420px, 100%) !important;

@@ -19,6 +19,9 @@
  *
  * v2.6.0：文字（标签 → 名字 → 备注）改为直接叠在图片底部（带渐变遮罩），
  *   标签参考小红书样式，每个标签前带一个橙色圆点；图片仍完整展示、不裁切。
+ *
+ * v2.6.1：修复编辑弹窗在部分安卓 WebView 上跑到页面顶部、没有居中遮罩的问题；
+ *   标签圆点颜色改为 CSS 变量 --ccg-tag-dot-color，方便随时换色。
  */
 
 import {
@@ -40,7 +43,7 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
-const VERSION = '2.6.0';
+const VERSION = '2.6.1';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
@@ -526,6 +529,34 @@ function openEditDialog(chid) {
     `);
 
     $('body').append(overlay);
+
+    // 强制把弹窗定位成“居中遮罩层”：显式写 top/left/right/bottom，避免部分安卓 WebView
+    // 不支持 inset、或其它扩展覆盖定位，导致弹窗跑到页面顶部而不是居中的浮层。
+    forceInline(overlay[0], {
+        position: 'fixed',
+        top: '0',
+        left: '0',
+        right: '0',
+        bottom: '0',
+        width: '100%',
+        height: '100%',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: '100001',
+        background: 'rgba(0, 0, 0, 0.55)',
+        padding: '16px',
+        boxSizing: 'border-box',
+    });
+    const dialogBox = overlay[0].querySelector('.card-feed-dialog');
+    forceInline(dialogBox, {
+        position: 'relative',
+        width: 'min(420px, 100%)',
+        maxWidth: '100%',
+        maxHeight: '88vh',
+        overflowY: 'auto',
+        boxSizing: 'border-box',
+    });
 
     const close = () => overlay.remove();
 
