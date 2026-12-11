@@ -1,8 +1,7 @@
 /* ==================================================================
    角色卡画廊 —— 跟随酒馆主题美化
    所有颜色 / 字体 / 字号均使用酒馆主题变量，自动跟随用户的美化设置。
-   v2.9.1：修复三条横线（角色列表图标）在角色编辑器里消失、无法返回角色列表的问题，
-           改为与“厉承修”同一行并全局可见。
+   v2.10.0：收藏按钮 + 收藏优先排序；编辑保存后停在当前卡；导入/外链/···与角色名同行。
    ================================================================== */
 
 /* ---------- 只隐藏分页条 ---------- */
@@ -65,9 +64,9 @@
     font-size: calc(var(--mainFontSize) * 1.15) !important;
 }
 
-/* 顶部按钮栏里的 导入 / 外链导入：只保留图标，去掉底色和边框 */
-#rm_button_bar #character_import_button,
-#rm_button_bar #external_import_button {
+/* 顶部同一行里的 导入 / 外链导入：只保留图标，去掉底色和边框 */
+#right-nav-panel-tabs #character_import_button,
+#right-nav-panel-tabs #external_import_button {
     background: transparent !important;
     border: none !important;
     box-shadow: none !important;
@@ -355,6 +354,37 @@
 #rm_print_characters_block .ccg-card .ccg-edit:active,
 #rm_print_characters_block .ccg-card .ccg-edit:focus-visible {
     opacity: 1 !important;
+}
+
+/* 收藏按钮：卡片左上角；默认隐形，按下/聚焦时才显示（已收藏用金色星） */
+#rm_print_characters_block .ccg-card .ccg-fav {
+    position: absolute !important;
+    top: 8px !important;
+    left: 8px !important;
+    z-index: 2 !important;
+    width: calc(var(--mainFontSize) * 1.8) !important;
+    height: calc(var(--mainFontSize) * 1.8) !important;
+    border-radius: 999px !important;
+    border: none !important;
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 72%, transparent) !important;
+    color: var(--SmartThemeBodyColor) !important;
+    opacity: 0 !important;
+    transition: opacity 0.15s ease !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer !important;
+    font-size: calc(var(--mainFontSize) * 0.8) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+}
+#rm_print_characters_block .ccg-card .ccg-fav:active,
+#rm_print_characters_block .ccg-card .ccg-fav:focus-visible {
+    opacity: 1 !important;
+}
+#rm_print_characters_block .ccg-card .ccg-fav.ccg-fav-on {
+    color: #ffc107 !important;
 }
 
 /* 搜索命中的隐藏（display 由 index.js 直接写 inline，这里兜底） */
