@@ -31,7 +31,7 @@
 }
 #rm_button_selected_ch h2 {
     margin: 0 !important;
-    font-family: var(--mainFontFamily) !important;
+    font-family: inherit !important;
     font-size: calc(var(--mainFontSize) * 1.05) !important;
     color: var(--SmartThemeBodyColor) !important;
     white-space: nowrap !important;
@@ -57,7 +57,7 @@
     outline: none !important;
     background: transparent !important;
     color: var(--SmartThemeBodyColor) !important;
-    font-family: var(--mainFontFamily) !important;
+    font-family: inherit !important;
     font-size: var(--mainFontSize) !important;
     padding: 0 !important;
     margin: 0 !important;
@@ -117,16 +117,32 @@
 }
 #card-feed-menu .card-feed-menu-label {
     flex: 0 0 auto !important;
-    font-family: var(--mainFontFamily) !important;
+    font-family: inherit !important;
     font-size: var(--mainFontSize) !important;
     color: var(--SmartThemeBodyColor) !important;
+}
+/* 菜单里的图标按钮（新建 / 导入 / 外链导入 / 群聊） */
+#card-feed-menu .menu_button {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: calc(var(--mainFontSize) * 1.6) !important;
+    height: calc(var(--mainFontSize) * 1.6) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    color: var(--SmartThemeBodyColor) !important;
+    cursor: pointer !important;
+    font-size: var(--mainFontSize) !important;
+    font-family: inherit !important;
 }
 #card-feed-menu #character_sort_order {
     flex: 1 !important;
     min-width: 0 !important;
     margin: 0 !important;
     border-radius: 6px !important;
-    font-family: var(--mainFontFamily) !important;
+    font-family: inherit !important;
     font-size: var(--mainFontSize) !important;
 }
 #card-feed-menu #rm_button_search {
@@ -141,7 +157,7 @@
     background: transparent !important;
     color: var(--SmartThemeBodyColor) !important;
     cursor: pointer !important;
-    font-family: var(--mainFontFamily) !important;
+    font-family: inherit !important;
     font-size: var(--mainFontSize) !important;
     text-align: left !important;
 }
@@ -150,17 +166,14 @@
 }
 #card-feed-menu #rm_button_search::after {
     content: "搜索" !important;
-    font-family: var(--mainFontFamily) !important;
+    font-family: inherit !important;
     font-size: var(--mainFontSize) !important;
 }
 
-/* 功能按钮行：展开显示在上方，窄屏自动换行不重叠 */
-#rm_button_bar {
-    display: flex !important;
-    flex-wrap: wrap !important;
-    align-items: center !important;
-    gap: 6px !important;
-    margin: 0 0 6px 0 !important;
+/* 酒馆原生功能按钮行 + 原生搜索栏：不显示（已收纳/替换） */
+#rm_button_bar,
+#form_character_search_form {
+    display: none !important;
 }
 
 /* 若 token 信息栏出现，让其独占一行 */
@@ -272,7 +285,7 @@
     border: 1px solid rgba(255, 255, 255, 0.38) !important;
     background: rgba(0, 0, 0, 0.38) !important;
     color: rgba(255, 255, 255, 0.92) !important;
-    font-family: var(--mainFontFamily) !important;
+    font-family: inherit !important;
     font-size: calc(var(--mainFontSize) * 0.66) !important;
     line-height: 1.5 !important;
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6) !important;
@@ -290,7 +303,7 @@
 }
 .character_select.card-feed-item .ch_name {
     display: block !important;
-    font-family: var(--mainFontFamily) !important;
+    font-family: inherit !important;
     font-size: calc(var(--mainFontSize) * 1.05) !important;
     font-weight: 700 !important;
     color: #ffffff !important;
@@ -310,7 +323,7 @@
 .character_select.card-feed-item .ch_description {
     order: 3 !important;
     display: none !important;
-    font-family: var(--mainFontFamily) !important;
+    font-family: inherit !important;
     font-size: calc(var(--mainFontSize) * 0.78) !important;
     color: rgba(255, 255, 255, 0.82) !important;
     line-height: 1.35 !important;
@@ -398,7 +411,7 @@
     flex-direction: column !important;
     gap: 10px !important;
     box-shadow: 0 12px 40px var(--SmartThemeShadowColor) !important;
-    font-family: var(--mainFontFamily) !important;
+    font-family: inherit !important;
     font-size: var(--mainFontSize) !important;
 }
 .card-feed-dialog-head {

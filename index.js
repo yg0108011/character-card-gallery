@@ -106,6 +106,15 @@ function getTagsForCharacter(chid) {
 /* ------------------------------------------------------------------ *
  * 顶部工具栏改造
  * ------------------------------------------------------------------ */
+/* 把一个酒馆原生控件移进“更多”菜单，并加上文字说明 */
+function addMenuItem(menu, selector, label) {
+    const el = $(selector);
+    if (!el.length) return;
+    const row = $('<div>', { class: 'card-feed-menu-row' });
+    row.append($('<span>', { class: 'card-feed-menu-label', text: label }), el);
+    menu.append(row);
+}
+
 function buildHeader() {
     // 1) 搜索框：放在酒馆按钮（当前角色名）上方，按角色名 / 标签搜索
     if (!$('#card-feed-search').length) {
@@ -143,30 +152,30 @@ function buildHeader() {
         });
     }
 
-    // 2) “更多”按钮：放在酒馆按钮旁边，收纳排序下拉框 + 搜索图标（保留酒馆原生功能）
+    // 2) “更多”按钮：放在酒馆按钮旁边，把 4 个功能按钮 + 排序都收进去
     if (!$('#card-feed-menu-btn').length) {
         const btn = $('<button>', {
             id: 'card-feed-menu-btn',
             type: 'button',
             class: 'card-feed-menu-btn fa-solid fa-ellipsis',
-            title: '更多（排序 / 搜索）',
+            title: '更多功能',
         });
         const menu = $('<div>', { id: 'card-feed-menu', class: 'card-feed-menu' });
 
         btn.insertAfter($('#rm_button_selected_ch'));
         menu.appendTo(document.body);
 
-        // 排序下拉框
-        const sort = $('#character_sort_order');
-        const sortRow = $('<label>', { class: 'card-feed-menu-row' });
-        sortRow.append($('<span>', { class: 'card-feed-menu-label', text: '排序' }), sort);
-        menu.append(sortRow);
+        // 4 个功能按钮收进菜单
+        addMenuItem(menu, '#rm_button_create', '新建角色');
+        addMenuItem(menu, '#character_import_button', '导入角色卡');
+        addMenuItem(menu, '#external_import_button', '外链导入');
+        addMenuItem(menu, '#rm_button_group_chats', '新建群聊');
+        // 排序也收进菜单
+        addMenuItem(menu, '#character_sort_order', '排序');
 
-        // 搜索图标（收纳后仍然可以切换酒馆原生搜索栏）
-        const search = $('#rm_button_search');
-        const searchRow = $('<div>', { class: 'card-feed-menu-row card-feed-menu-search' });
-        searchRow.append(search);
-        menu.append(searchRow);
+        // 酒馆原生的功能按钮行和搜索栏不再显示（功能已收纳或替换）
+        $('#rm_button_bar').hide();
+        $('#form_character_search_form').hide();
 
         btn.on('click', function (e) {
             e.stopPropagation();
@@ -184,9 +193,6 @@ function buildHeader() {
             }
         });
     }
-
-    // 3) 功能按钮（新建 / 导入 / 外链导入 / 群聊）保持展开显示在上方：
-    //    不再移动、不再隐藏 #rm_button_bar，让酒馆原生按钮直接排成一行。
 }
 
 /* ------------------------------------------------------------------ *
