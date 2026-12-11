@@ -77,6 +77,10 @@
  * v2.13.1：
  *   1. 角色详情（编辑器）顶部的“三条横线”图标与列表页图标顶部对齐，位置一致；
  *   2. 详情页备注改为完整展示、可换行、不显示省略号。
+ *
+ * v2.13.2：
+ *   1. 角色列表页顶部的“三条横线”图标也改为顶部对齐（与角色详情页一致），
+ *      无论列表页还是详情页，三条横线按钮都固定在同一视觉位置。
  */
 
 import {
@@ -98,7 +102,7 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
-const VERSION = '2.13.1';
+const VERSION = '2.13.2';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
@@ -640,7 +644,7 @@ function setSelectedChLabel(text, wrap) {
         // 列表页角色名：保持单行省略，给右侧按钮留出空间
         forceInline(btn, {
             maxWidth: '50%',
-            alignSelf: 'center',
+            alignSelf: 'flex-start',
         });
         forceInline(h2, {
             whiteSpace: 'nowrap',
@@ -649,7 +653,8 @@ function setSelectedChLabel(text, wrap) {
             minWidth: '0',
             maxWidth: '100%',
         });
-        if (listBtn) forceInline(listBtn, { alignSelf: 'center', marginTop: '0' });
+        // 列表页/详情页都让“三条横线”图标顶部与文字顶部对齐，保证图标位置一致
+        if (listBtn) forceInline(listBtn, { alignSelf: 'flex-start', marginTop: '0' });
     }
 }
 
