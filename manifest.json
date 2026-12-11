@@ -1,0 +1,12 @@
+{
+  "display_name": "角色卡画廊（卡片式美化）",
+  "loading_order": 100,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "style.css",
+  "author": "Doubao",
+  "version": "1.0.0",
+  "homePage": "",
+  "minimum_client_version": "1.12.0"
+}

@@ -1,0 +1,395 @@
+/* ==================================================================
+   角色卡画廊 —— 跟随酒馆主题美化
+   所有颜色 / 字体 / 字号均使用酒馆主题变量，自动跟随用户的美化设置。
+   ================================================================== */
+
+/* ---------- 隐藏被精简掉的控件 ---------- */
+.card-feed-hidden,
+#character_sort_order,
+#rm_button_search,
+#form_character_search_form,
+#rm_button_bar,
+#rm_print_characters_pagination {
+    display: none !important;
+}
+
+/* ---------- 顶部工具栏（酒馆按钮 + 搜索框 + 功能菜单） ---------- */
+#right-nav-panel-tabs {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 6px !important;
+}
+
+/* 酒馆按钮（当前角色名） */
+#rm_button_selected_ch {
+    display: inline-flex !important;
+    align-items: center !important;
+    max-width: 100% !important;
+    padding: 4px 12px !important;
+    border-radius: 999px !important;
+    border: 1px solid var(--SmartThemeBorderColor) !important;
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 70%, transparent) !important;
+    cursor: pointer !important;
+    flex: 0 0 auto !important;
+}
+#rm_button_selected_ch h2 {
+    margin: 0 !important;
+    font-family: var(--mainFontFamily) !important;
+    font-size: calc(var(--mainFontSize) * 1.05) !important;
+    color: var(--SmartThemeBodyColor) !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+
+/* 搜索框 */
+#card-feed-search {
+    flex: 1 1 100% !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    padding: 5px 12px !important;
+    border-radius: 999px !important;
+    border: 1px solid var(--SmartThemeBorderColor) !important;
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 70%, transparent) !important;
+}
+#card-feed-search input {
+    flex: 1 !important;
+    min-width: 0 !important;
+    border: none !important;
+    outline: none !important;
+    background: transparent !important;
+    color: var(--SmartThemeBodyColor) !important;
+    font-family: var(--mainFontFamily) !important;
+    font-size: var(--mainFontSize) !important;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+#card-feed-search input::placeholder {
+    color: var(--SmartThemeEmColor) !important;
+}
+#card-feed-search .card-feed-search-clear {
+    display: none !important;
+    cursor: pointer !important;
+    color: var(--SmartThemeEmColor) !important;
+    font-size: calc(var(--mainFontSize) * 0.9) !important;
+}
+#card-feed-search.has-value .card-feed-search-clear {
+    display: inline-block !important;
+}
+
+/* 功能菜单按钮 */
+#card-feed-menu-btn {
+    flex: 0 0 auto !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: calc(var(--mainFontSize) * 1.9) !important;
+    height: calc(var(--mainFontSize) * 1.9) !important;
+    border-radius: 999px !important;
+    border: 1px solid var(--SmartThemeBorderColor) !important;
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 70%, transparent) !important;
+    color: var(--SmartThemeBodyColor) !important;
+    cursor: pointer !important;
+    font-size: calc(var(--mainFontSize) * 0.9) !important;
+}
+
+/* 功能菜单下拉 */
+#card-feed-menu {
+    display: none !important;
+    position: fixed !important;
+    z-index: 100000 !important;
+    min-width: 180px !important;
+    padding: 6px !important;
+    border-radius: 10px !important;
+    border: 1px solid var(--SmartThemeBorderColor) !important;
+    background: var(--SmartThemeBlurTintColor) !important;
+    box-shadow: 0 6px 24px var(--SmartThemeShadowColor) !important;
+    flex-direction: column !important;
+    gap: 4px !important;
+}
+#card-feed-menu.open {
+    display: flex !important;
+}
+#card-feed-menu .menu_button {
+    width: 100% !important;
+    justify-content: flex-start !important;
+    margin: 0 !important;
+}
+#card-feed-menu #rm_buttons_container {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 4px !important;
+}
+
+/* 若 token 信息栏出现，让其独占一行 */
+#right-nav-panel-tabs #result_info {
+    flex: 1 1 100% !important;
+}
+
+/* ---------- 角色卡网格 ---------- */
+#rm_print_characters_block {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)) !important;
+    gap: 12px !important;
+    padding: 10px !important;
+    align-content: start !important;
+}
+
+/* 列表里的非角色块（返回块 / 空状态 / 隐藏数量提示）占满整行 */
+#rm_print_characters_block > :not(.character_select) {
+    grid-column: 1 / -1 !important;
+}
+
+/* ---------- 单张角色卡（图 2 大图卡片风格） ---------- */
+.character_select.card-feed-item {
+    position: relative !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    aspect-ratio: 3 / 4 !important;
+    border-radius: 14px !important;
+    overflow: hidden !important;
+    border: 1px solid var(--SmartThemeBorderColor) !important;
+    background: var(--SmartThemeBlurTintColor) !important;
+    cursor: pointer !important;
+    transition: transform 0.15s ease, box-shadow 0.15s ease !important;
+}
+.character_select.card-feed-item:hover {
+    transform: translateY(-2px) !important;
+    box-shadow: 0 8px 22px var(--SmartThemeShadowColor) !important;
+}
+
+/* 背景大图 = 角色头像 */
+.character_select.card-feed-item > .avatar {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    align-self: auto !important;
+}
+.character_select.card-feed-item > .avatar img {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+    border-radius: 0 !important;
+}
+
+/* 底部文字区：标签（上）→ 名字 → 备注（下） */
+.character_select.card-feed-item .character_select_container {
+    position: absolute !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    top: auto !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 40px 10px 10px 10px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 3px !important;
+    background: linear-gradient(
+        to top,
+        rgba(0, 0, 0, 0.92) 0%,
+        rgba(0, 0, 0, 0.62) 48%,
+        rgba(0, 0, 0, 0) 100%
+    ) !important;
+    z-index: 2 !important;
+}
+
+/* 标签 */
+.character_select.card-feed-item .tags.tags_inline {
+    order: 1 !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 4px !important;
+    margin: 0 0 2px 0 !important;
+}
+.character_select.card-feed-item .tags .tag {
+    display: inline-flex !important;
+    align-items: center !important;
+    padding: 1px 8px !important;
+    border-radius: 999px !important;
+    border: 1px solid rgba(255, 255, 255, 0.38) !important;
+    background: rgba(0, 0, 0, 0.38) !important;
+    color: rgba(255, 255, 255, 0.92) !important;
+    font-family: var(--mainFontFamily) !important;
+    font-size: calc(var(--mainFontSize) * 0.66) !important;
+    line-height: 1.5 !important;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6) !important;
+}
+.character_select.card-feed-item .tags .tag .tag_remove {
+    display: none !important;
+}
+
+/* 角色名 */
+.character_select.card-feed-item .character_name_block {
+    order: 2 !important;
+    display: block !important;
+    margin: 0 !important;
+    gap: 0 !important;
+}
+.character_select.card-feed-item .ch_name {
+    display: block !important;
+    font-family: var(--mainFontFamily) !important;
+    font-size: calc(var(--mainFontSize) * 1.05) !important;
+    font-weight: 700 !important;
+    color: #ffffff !important;
+    line-height: 1.2 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85) !important;
+}
+.character_select.card-feed-item .character_name_block .ch_additional_info,
+.character_select.card-feed-item .character_name_block .ch_assistant,
+.character_select.card-feed-item .ch_avatar_url {
+    display: none !important;
+}
+
+/* 备注 */
+.character_select.card-feed-item .ch_description {
+    order: 3 !important;
+    display: none !important;
+    font-family: var(--mainFontFamily) !important;
+    font-size: calc(var(--mainFontSize) * 0.78) !important;
+    color: rgba(255, 255, 255, 0.82) !important;
+    line-height: 1.35 !important;
+    margin: 0 !important;
+    white-space: normal !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8) !important;
+}
+.character_select.card-feed-item.card-feed-has-note .ch_description {
+    display: -webkit-box !important;
+    -webkit-line-clamp: 2 !important;
+    -webkit-box-orient: vertical !important;
+}
+
+/* 收藏星标：左上角 */
+.character_select.card-feed-item .ch_fav_icon {
+    position: absolute !important;
+    top: 8px !important;
+    left: 8px !important;
+    z-index: 3 !important;
+    display: none !important;
+    font-size: calc(var(--mainFontSize) * 1.05) !important;
+    color: #ffd166 !important;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85) !important;
+}
+.character_select.card-feed-item.is_fav .ch_fav_icon {
+    display: block !important;
+}
+
+/* 隐形编辑按钮：右上角，悬浮显示 */
+.character_select.card-feed-item .card-feed-edit {
+    position: absolute !important;
+    top: 8px !important;
+    right: 8px !important;
+    z-index: 4 !important;
+    width: calc(var(--mainFontSize) * 1.7) !important;
+    height: calc(var(--mainFontSize) * 1.7) !important;
+    border-radius: 999px !important;
+    border: 1px solid rgba(255, 255, 255, 0.4) !important;
+    background: rgba(0, 0, 0, 0.45) !important;
+    color: #ffffff !important;
+    opacity: 0 !important;
+    transition: opacity 0.15s ease, background 0.15s ease !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer !important;
+    font-size: calc(var(--mainFontSize) * 0.8) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+.character_select.card-feed-item:hover .card-feed-edit,
+.character_select.card-feed-item .card-feed-edit:focus-visible {
+    opacity: 1 !important;
+}
+.character_select.card-feed-item .card-feed-edit:hover {
+    background: rgba(0, 0, 0, 0.72) !important;
+}
+
+/* 搜索命中的隐藏 */
+.character_select.card-feed-item.card-feed-search-hide {
+    display: none !important;
+}
+
+/* ---------- 编辑弹窗 ---------- */
+.card-feed-dialog-overlay {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 100001 !important;
+    background: rgba(0, 0, 0, 0.55) !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 16px !important;
+}
+.card-feed-dialog {
+    width: min(420px, 100%) !important;
+    border-radius: 14px !important;
+    border: 1px solid var(--SmartThemeBorderColor) !important;
+    background: var(--SmartThemeBlurTintColor) !important;
+    color: var(--SmartThemeBodyColor) !important;
+    padding: 14px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    box-shadow: 0 12px 40px var(--SmartThemeShadowColor) !important;
+    font-family: var(--mainFontFamily) !important;
+    font-size: var(--mainFontSize) !important;
+}
+.card-feed-dialog-head {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+}
+.card-feed-dialog-name {
+    font-weight: 700 !important;
+    font-size: calc(var(--mainFontSize) * 1.1) !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+.card-feed-dialog-close {
+    border: none !important;
+    background: transparent !important;
+    color: var(--SmartThemeEmColor) !important;
+    cursor: pointer !important;
+    font-size: calc(var(--mainFontSize) * 1.1) !important;
+}
+.card-feed-dialog-label {
+    font-size: calc(var(--mainFontSize) * 0.85) !important;
+    color: var(--SmartThemeEmColor) !important;
+}
+.card-feed-dialog-input {
+    width: 100% !important;
+    box-sizing: border-box !important;
+}
+.card-feed-dialog-note {
+    resize: vertical !important;
+    min-height: 72px !important;
+}
+.card-feed-dialog-foot {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+}
+.card-feed-dialog-foot .flex1 {
+    flex: 1 !important;
+}
+.card-feed-dialog-foot .menu_button {
+    margin: 0 !important;
+}

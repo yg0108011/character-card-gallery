@@ -1,0 +1,440 @@
+/**
+ * 酒馆角色卡画廊插件
+ * ===================
+ * 作用：不额外生成界面，直接改造 SillyTavern「角色管理」面板中的角色卡列表：
+ *   1. 保留顶部“酒馆按钮”（当前角色名），删除其旁边的排序下拉框与搜索图标；
+ *   2. 在按钮上方新增一个搜索框，支持按“角色名 / 标签”搜索；
+ *   3. 把原有功能按钮（新建 / 导入 / 外链导入 / 分组）收进一个“更多”按钮，放在酒馆按钮后面；
+ *   4. 删除分页条；
+ *   5. 把角色卡改成图 2 风格的大图卡片：背景大图为角色头像，底部依次为 标签 / 名字 / 备注，
+ *      右上角有一个悬浮时出现的隐形编辑按钮，可编辑标签、备注；
+ *   6. 颜色、字体、字号全部使用酒馆主题变量，跟随酒馆美化。
+ */
+
+import {
+    eventSource,
+    event_types,
+    characters,
+    saveSettingsDebounced,
+    printCharacters,
+    select_selected_character,
+    setCharacterId,
+} from '../../../../script.js';
+import { extension_settings } from '../../../../scripts/extensions.js';
+import { tags, tag_map } from '../../../../scripts/tags.js';
+import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
+
+const extensionName = 'character-card-gallery';
+const PER_PAGE_KEY = 'Characters_PerPage';
+const LARGE_PAGE_SIZE = '1000';
+
+const defaultSettings = {
+    /** 用户自定义的角色备注，key 为角色头像文件名 */
+    notes: {},
+};
+
+let currentQuery = '';
+
+/* ------------------------------------------------------------------ *
+ * 设置
+ * ------------------------------------------------------------------ */
+function loadSettings() {
+    extension_settings[extensionName] = extension_settings[extensionName] || {};
+    const s = extension_settings[extensionName];
+    for (const [k, v] of Object.entries(defaultSettings)) {
+        if (!(k in s)) s[k] = v;
+    }
+}
+
+function getNotesStore() {
+    if (!extension_settings[extensionName].notes) {
+        extension_settings[extensionName].notes = {};
+    }
+    return extension_settings[extensionName].notes;
+}
+
+/**
+ * 取角色的备注：
+ * 优先显示用户在本插件里自定义的备注；如果用户从未写过，则回退到角色卡自带的“作者备注”。
+ */
+function getNote(character) {
+    if (!character) return '';
+    const custom = getNotesStore()[character.avatar];
+    if (typeof custom === 'string') return custom;
+    return (character.data && typeof character.data.creator_notes === 'string')
+        ? character.data.creator_notes
+        : '';
+}
+
+/* ------------------------------------------------------------------ *
+ * 工具函数
+ * ------------------------------------------------------------------ */
+function escapeHtml(str) {
+    return String(str ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
+}
+
+function uuid() {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+    }
+    return 'tag-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+}
+
+function eqCI(a, b) {
+    return String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase();
+}
+
+function getTagsForCharacter(chid) {
+    const character = characters[chid];
+    if (!character) return [];
+    const ids = tag_map[character.avatar] || [];
+    const list = [];
+    for (const id of ids) {
+        const tag = tags.find(x => x.id === id);
+        if (tag) list.push(tag);
+    }
+    return list;
+}
+
+/* ------------------------------------------------------------------ *
+ * 顶部工具栏改造
+ * ------------------------------------------------------------------ */
+function buildHeader() {
+    // 1) 隐藏排序下拉框、搜索图标、原生搜索栏（换成自己的搜索框）
+    $('#character_sort_order, #rm_button_search, #form_character_search_form').addClass('card-feed-hidden');
+
+    // 2) 把功能按钮收进一个“更多”下拉菜单，放在酒馆按钮（当前角色名）后面
+    if (!$('#card-feed-menu-btn').length) {
+        const btn = $('<button>', {
+            id: 'card-feed-menu-btn',
+            type: 'button',
+            class: 'card-feed-menu-btn fa-solid fa-ellipsis',
+            title: '功能菜单',
+        });
+        const menu = $('<div>', { id: 'card-feed-menu', class: 'card-feed-menu' });
+
+        btn.insertAfter($('#rm_button_selected_ch'));
+        menu.appendTo(document.body);
+
+        // 移动（保留原有点击事件），把扩展按钮容器也一并移入，避免丢失第三方按钮
+        $('#rm_button_create, #character_import_button, #external_import_button, #rm_button_group_chats, #rm_buttons_container')
+            .appendTo(menu);
+
+        btn.on('click', function (e) {
+            e.stopPropagation();
+            const rect = this.getBoundingClientRect();
+            menu.css({
+                left: Math.max(8, Math.round(rect.left)),
+                top: Math.round(rect.bottom + 6),
+            });
+            menu.toggleClass('open');
+        });
+
+        $(document).on('click', function (e) {
+            if (!$(e.target).closest('#card-feed-menu-btn, #card-feed-menu').length) {
+                menu.removeClass('open');
+            }
+        });
+    }
+
+    // 3) 隐藏被掏空的按钮栏
+    $('#rm_button_bar').addClass('card-feed-hidden');
+
+    // 4) 在酒馆按钮上方新增搜索框（按角色名 / 标签搜索）
+    if (!$('#card-feed-search').length) {
+        const wrap = $('<div>', { id: 'card-feed-search', class: 'card-feed-search' });
+        const input = $('<input>', {
+            type: 'search',
+            placeholder: '搜索角色名或标签…',
+            autocomplete: 'off',
+        });
+        const clear = $('<i>', {
+            class: 'fa-solid fa-xmark card-feed-search-clear',
+            title: '清空搜索',
+        });
+        wrap.append(input, clear);
+        wrap.insertBefore($('#rm_button_selected_ch'));
+
+        input.on('input', function () {
+            const value = String(this.value);
+            wrap.toggleClass('has-value', Boolean(value));
+            applySearch(value);
+        });
+
+        clear.on('click', function () {
+            input.val('');
+            wrap.removeClass('has-value');
+            applySearch('');
+            input.trigger('focus');
+        });
+
+        // 点“酒馆按钮”进入原生编辑器/切换时，同步清空搜索
+        $('#rm_button_selected_ch').on('click', function () {
+            input.val('');
+            wrap.removeClass('has-value');
+            applySearch('');
+        });
+    }
+}
+
+/* ------------------------------------------------------------------ *
+ * 搜索（按名字或标签）
+ * ------------------------------------------------------------------ */
+function applySearch(query) {
+    currentQuery = query || '';
+    const q = currentQuery.trim().toLowerCase();
+
+    $('#rm_print_characters_block .character_select').each(function () {
+        const card = $(this);
+        const chid = Number(card.attr('data-chid'));
+        const character = characters[chid];
+        if (!character) return;
+
+        if (!q) {
+            card.removeClass('card-feed-search-hide');
+            return;
+        }
+
+        const name = String(character.name || '').toLowerCase();
+        const tagNames = getTagsForCharacter(chid).map(t => String(t.name || '').toLowerCase());
+        const matched = name.includes(q) || tagNames.some(n => n.includes(q));
+        card.toggleClass('card-feed-search-hide', !matched);
+    });
+}
+
+/* ------------------------------------------------------------------ *
+ * 卡片装饰
+ * ------------------------------------------------------------------ */
+function ensureCardNote(card) {
+    const chid = Number(card.attr('data-chid'));
+    const character = characters[chid];
+    const noteEl = card.find('.ch_description');
+    if (!character || !noteEl.length) {
+        card.removeClass('card-feed-has-note');
+        return;
+    }
+    const note = getNote(character).trim();
+    if (note) {
+        noteEl.text(note);
+        card.addClass('card-feed-has-note');
+    } else {
+        noteEl.text('');
+        card.removeClass('card-feed-has-note');
+    }
+}
+
+function ensureEditButton(card) {
+    if (card.find('.card-feed-edit').length) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'card-feed-edit fa-solid fa-pen';
+    btn.title = '编辑标签 / 备注';
+    btn.setAttribute('aria-label', '编辑标签 / 备注');
+    btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const chid = Number(card.attr('data-chid'));
+        openEditDialog(chid);
+    });
+    card[0].appendChild(btn);
+}
+
+function decorateCards() {
+    const block = document.querySelector('#rm_print_characters_block');
+    if (!block) return;
+    block.querySelectorAll('.character_select').forEach((el) => {
+        const card = $(el);
+        card.addClass('card-feed-item');
+        ensureCardNote(card);
+        ensureEditButton(card);
+    });
+    applySearch(currentQuery);
+}
+
+/* ------------------------------------------------------------------ *
+ * 编辑弹窗
+ * ------------------------------------------------------------------ */
+function openEditDialog(chid) {
+    const character = characters[chid];
+    if (!character) return;
+
+    const note = getNote(character);
+    const currentTags = getTagsForCharacter(chid).map(t => t.name);
+
+    const overlay = $(`
+        <div class="card-feed-dialog-overlay">
+            <div class="card-feed-dialog" role="dialog">
+                <div class="card-feed-dialog-head">
+                    <span class="card-feed-dialog-name">${escapeHtml(character.name)}</span>
+                    <button type="button" class="fa-solid fa-xmark card-feed-dialog-close" title="关闭"></button>
+                </div>
+                <label class="card-feed-dialog-label" for="card-feed-dialog-tags">标签（用逗号分隔，不填则不显示）</label>
+                <input id="card-feed-dialog-tags" class="text_pole card-feed-dialog-input" type="text" value="${escapeHtml(currentTags.join(', '))}" placeholder="例如：闷骚, 冷脸萌" autocomplete="off">
+                <label class="card-feed-dialog-label" for="card-feed-dialog-note">备注（不填则不显示）</label>
+                <textarea id="card-feed-dialog-note" class="text_pole card-feed-dialog-input card-feed-dialog-note" rows="4" placeholder="写一句属于这个角色的备注">${escapeHtml(note)}</textarea>
+                <div class="card-feed-dialog-foot">
+                    <button type="button" class="menu_button card-feed-open-editor">打开酒馆编辑器</button>
+                    <div class="flex1"></div>
+                    <button type="button" class="menu_button card-feed-dialog-cancel">取消</button>
+                    <button type="button" class="menu_button card-feed-dialog-save">保存</button>
+                </div>
+            </div>
+        </div>
+    `);
+
+    $('body').append(overlay);
+
+    const close = () => overlay.remove();
+
+    overlay.on('click', (e) => {
+        if (e.target === overlay[0]) close();
+    });
+    overlay.find('.card-feed-dialog-close, .card-feed-dialog-cancel').on('click', close);
+    overlay.find('.card-feed-open-editor').on('click', () => {
+        close();
+        try {
+            setCharacterId(chid);
+            select_selected_character(chid);
+        } catch (e) {
+            console.error('[card-gallery] 打开酒馆编辑器失败', e);
+        }
+    });
+    overlay.find('.card-feed-dialog-save').on('click', async () => {
+        const tagValue = String(overlay.find('#card-feed-dialog-tags').val() ?? '');
+        const noteValue = String(overlay.find('#card-feed-dialog-note').val() ?? '');
+        const newTags = tagValue
+            .split(/[,，]/)
+            .map(s => s.trim())
+            .filter(Boolean)
+            .filter((v, i, arr) => arr.findIndex(x => eqCI(x, v)) === i);
+
+        await saveCharacterMeta(chid, newTags, noteValue);
+        close();
+    });
+
+    overlay.find('#card-feed-dialog-tags').trigger('focus');
+}
+
+/* ------------------------------------------------------------------ *
+ * 保存备注与标签
+ * ------------------------------------------------------------------ */
+async function saveCharacterMeta(chid, newTagNames, newNote) {
+    const character = characters[chid];
+    if (!character) return;
+
+    // 1) 备注：存到扩展设置，立即保存
+    getNotesStore()[character.avatar] = newNote;
+    saveSettingsDebounced();
+
+    // 2) 标签：写回酒馆标签系统
+    setCharacterTags(chid, newTagNames);
+
+    // 3) 重新渲染列表
+    try {
+        await printCharacters(true);
+    } catch (e) {
+        console.warn('[card-gallery] 重新渲染失败', e);
+    }
+}
+
+function setCharacterTags(chid, newTagNames) {
+    const character = characters[chid];
+    if (!character) return;
+
+    const key = character.avatar;
+    const currentIds = (tag_map[key] || []).slice();
+    const current = currentIds.map(id => tags.find(t => t.id === id)).filter(Boolean);
+
+    // 需要删除的标签：当前有、新列表没有
+    const removeSet = new Set(
+        current.filter(t => !newTagNames.some(n => eqCI(n, t.name))).map(t => t.id),
+    );
+
+    let ids = currentIds.filter(id => !removeSet.has(id));
+
+    for (const name of newTagNames) {
+        const existing = current.find(t => eqCI(t.name, name));
+        if (existing && !removeSet.has(existing.id)) continue; // 保持不变
+
+        let tag = tags.find(t => eqCI(t.name, name));
+        if (!tag) {
+            tag = {
+                id: uuid(),
+                name,
+                folder_type: 'NONE',
+                filter_state: 'UNDEFINED',
+                sort_order: Math.max(0, ...tags.map(t => t.sort_order)) + 1,
+                is_hidden_on_character_card: false,
+                color: '',
+                color2: '',
+                create_date: Date.now(),
+            };
+            tags.push(tag);
+        }
+        if (!ids.includes(tag.id)) ids.push(tag.id);
+    }
+
+    tag_map[key] = ids;
+
+    // 同步到角色卡 data.tags，下次在酒馆里保存角色卡时会一并写入
+    if (character.data) {
+        character.data.tags = newTagNames.slice();
+    }
+
+    saveSettingsDebounced();
+}
+
+/* ------------------------------------------------------------------ *
+ * 每页数量：隐藏分页后，尽量让所有角色在一页内渲染
+ * ------------------------------------------------------------------ */
+function ensureLargePageSize() {
+    try {
+        if (String(accountStorage.getItem(PER_PAGE_KEY)) !== LARGE_PAGE_SIZE) {
+            accountStorage.setItem(PER_PAGE_KEY, LARGE_PAGE_SIZE);
+            return true;
+        }
+    } catch (e) {
+        console.warn('[card-gallery] 设置每页数量失败', e);
+    }
+    return false;
+}
+
+/* ------------------------------------------------------------------ *
+ * 启动
+ * ------------------------------------------------------------------ */
+jQuery(async () => {
+    loadSettings();
+    buildHeader();
+
+    const pageSizeChanged = ensureLargePageSize();
+    if (pageSizeChanged) {
+        try {
+            await printCharacters(true);
+        } catch (e) {
+            console.warn('[card-gallery] 初次重绘失败', e);
+        }
+    }
+
+    // 角色列表每次重绘后重新装饰卡片
+    eventSource.on(event_types.CHARACTER_PAGE_LOADED, () => {
+        decorateCards();
+    });
+
+    decorateCards();
+
+    // 兜底：列表 DOM 变化时重新装饰
+    const block = document.querySelector('#rm_print_characters_block');
+    if (block) {
+        let timer = null;
+        const observer = new MutationObserver(() => {
+            clearTimeout(timer);
+            timer = setTimeout(decorateCards, 80);
+        });
+        observer.observe(block, { childList: true });
+    }
+});
