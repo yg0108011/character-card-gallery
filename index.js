@@ -50,6 +50,13 @@
  *   修复 v2.9.0 把“三条横线”（角色列表图标）误移进“导入按钮栏”，导致在角色编辑器里
  *   这个返回按钮消失、回不到角色卡列表的问题。现改回放进全局顶部 #right-nav-panel-tabs，
  *   与“厉承修”同一行，角色列表 / 角色编辑器都能看到。
+ *
+ * v2.10.0：
+ *   1. 编辑标签/备注保存后，列表重新渲染并自动滚回刚才那张角色卡，不再跳到最上面；
+ *   2. 每张卡片左上角增加“收藏”按钮（默认隐形，按下/聚焦时显示）；
+ *   3. 排序规则：收藏的角色优先排前面，收藏组与非收藏组内部都按“最近聊天时间，否则
+ *      导入时间”从新到旧排列；
+ *   4. 导入角色卡、外链导入、收纳（···）三个按钮与“厉承修”放在同一行，搜索框移到下面。
  */
 
 import {
@@ -71,13 +78,15 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
-const VERSION = '2.9.1';
+const VERSION = '2.10.0';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
 const defaultSettings = {
     /** 用户自定义的角色备注，key 为角色头像文件名 */
     notes: {},
+    /** 本插件的收藏集合，key 为角色头像文件名，value 为 true */
+    favorites: {},
 };
 
 let currentQuery = '';
@@ -101,6 +110,34 @@ function getNotesStore() {
         extension_settings[extensionName].notes = {};
     }
     return extension_settings[extensionName].notes;
+}
+
+function getFavoritesStore() {
+    if (!extension_settings[extensionName].favorites) {
+        extension_settings[extensionName].favorites = {};
+    }
+    return extension_settings[extensionName].favorites;
+}
+
+/* 是否收藏：
+   优先用本插件自己的收藏集合（按头像文件名记）；如果从未在本插件里点过收藏按钮，
+   则回退到酒馆原生的 fav 状态，让用户之前用酒馆收藏过的角色也能直接生效。 */
+function isFav(chid) {
+    const character = characters[chid];
+    if (!character || !character.avatar) return false;
+    const store = getFavoritesStore();
+    if (store[character.avatar] !== undefined) return store[character.avatar] === true;
+    return character.fav === true || character.fav === 'true' || character.fav == 'true';
+}
+
+function toggleFav(chid) {
+    const character = characters[chid];
+    if (!character || !character.avatar) return;
+    const store = getFavoritesStore();
+    store[character.avatar] = !isFav(chid);
+    saveSettingsDebounced();
+    renderCards(true);
+    scrollToCard(chid);
 }
 
 /**
@@ -230,6 +267,19 @@ function buildHeader() {
         forceInline(topSwap, { display: 'none' });
     }
 
+    // 1.5) 把 导入角色卡 / 外链导入 也移到顶部那一行，紧跟在“厉承修”后面（搜索框上面）
+    const importBtn = document.getElementById('character_import_button');
+    const externalBtn = document.getElementById('external_import_button');
+    if (tabs && selectedCh) {
+        let anchor = selectedCh;
+        for (const el of [importBtn, externalBtn]) {
+            if (el && el.parentElement !== tabs) {
+                anchor.after(el);
+            }
+            if (el) anchor = el;
+        }
+    }
+
     // 2) 搜索框：放在按钮栏下方，按角色名 / 标签搜索
     if (!$('#card-feed-search').length) {
         const wrap = $('<div>', { id: 'card-feed-search', class: 'card-feed-search' });
@@ -276,8 +326,7 @@ function buildHeader() {
         });
         const menu = $('<div>', { id: 'card-feed-menu', class: 'card-feed-menu' });
 
-        // 菜单作为按钮栏里的正常流元素（相对布局，不做 fixed/绝对定位），展开时换行显示在按钮栏下方
-        menu.appendTo('#rm_button_bar');
+        // 菜单稍后插到“···”按钮后面（见下方），这样展开时正好紧贴在顶部按钮行之下
 
         // 收纳项：点按直接触发对应原生按钮（按钮保持原位，只隐藏，不移动 → 不跳页）
         const menuItems = [
@@ -310,12 +359,17 @@ function buildHeader() {
             menu.append(row);
         }
 
-        // “更多”放在“外链导入”旁边
-        $('#external_import_button').after(btn);
+        // “更多”放在“外链导入”旁边，菜单紧跟其后（展开时紧贴顶部按钮行下方）
+        $('#external_import_button').after(btn, menu);
 
-        // 只隐藏要收纳的原生按钮（保持原位，功能仍可用）
+        // 只隐藏要收纳的原生按钮（保持原位，功能仍可用）；导入/外链/···已移到顶部行，
+        // 按钮栏里没剩可见内容，整栏隐藏，搜索框接管其位置
         $('#rm_button_create, #rm_button_group_chats').hide();
         $('#character_sort_order, #rm_button_search, #form_character_search_form').hide();
+        const buttonBarEl = document.getElementById('rm_button_bar');
+        if (buttonBarEl) {
+            forceInline(buttonBarEl, { display: 'none' });
+        }
         $('#charListFixedTop .rm_tag_controls').addClass('card-feed-filters-hidden');
 
         // 打开/收起菜单
@@ -435,7 +489,17 @@ function buildCcgCard(chid) {
     edit.title = '编辑标签 / 备注';
     edit.setAttribute('aria-label', '编辑标签 / 备注');
 
-    card.append(media, edit);
+    // 收藏按钮：左上角，默认隐形，按下/聚焦时才显示（已收藏用实心星）
+    const fav = isFav(chid);
+    const favBtn = document.createElement('button');
+    favBtn.type = 'button';
+    favBtn.className = fav
+        ? 'ccg-fav ccg-fav-on fa-solid fa-star'
+        : 'ccg-fav fa-regular fa-star';
+    favBtn.title = fav ? '取消收藏' : '收藏';
+    favBtn.setAttribute('aria-label', fav ? '取消收藏' : '收藏');
+
+    card.append(media, edit, favBtn);
     styleCcgCard(card, media, img, overlay);
     return card;
 }
@@ -505,16 +569,55 @@ function styleCcgCard(card, media, img, overlay) {
     });
 }
 
-/* 把 ST 原生渲染出来的 .character_select 卡全部替换成 ccg-* 卡 */
-function renderCards() {
+/* 排序键：收藏优先；最近聊天时间优先于导入时间 */
+function cardSortKey(chid) {
+    const c = characters[chid];
+    if (!c) return { fav: false, time: 0 };
+    const time = Number(c.date_last_chat) || Number(c.create_date) || 0;
+    return { fav: isFav(chid), time };
+}
+
+/* 把当前角色卡滚动到可视区中央（保存/收藏后保持“还在这张卡这里”） */
+function scrollToCard(chid) {
+    if (chid === undefined || chid === null) return;
+    const el = document.querySelector('#rm_print_characters_block .ccg-card[data-chid="' + chid + '"]');
+    if (!el) return;
+    try {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } catch (e) {
+        el.scrollIntoView();
+    }
+}
+
+/* 把 ST 原生渲染出来的 .character_select 卡全部替换成 ccg-* 卡；
+   传 force=true 时，即使已是 ccg 卡，也会按收藏/最近时间重新排序并重绘
+   （收藏、编辑保存后都需要 force）。 */
+function renderCards(force) {
     const block = document.getElementById('rm_print_characters_block');
     if (!block) return;
 
+    // 第一次：从 ST 原生卡拿 chid；重绘时：从已有的 ccg 卡拿 chid
     const stCards = Array.from(block.querySelectorAll('.character_select'));
-    if (!stCards.length) return; // 没有原生卡需要转换（避免与自身 DOM 变更形成死循环）
+    const existing = Array.from(block.querySelectorAll('.ccg-card'));
+    if (!stCards.length && !(force && existing.length)) return;
+
+    const seen = new Set();
+    const chids = [];
+    const pushId = (id) => {
+        if (Number.isFinite(id) && !seen.has(id)) {
+            seen.add(id);
+            chids.push(id);
+        }
+    };
+    stCards.forEach(st => pushId(Number(st.getAttribute('data-chid') || st.dataset.chid)));
+    existing.forEach(c => pushId(Number(c.getAttribute('data-chid'))));
 
     // 非角色块（空状态/返回块/群聊块等）原样保留，追加到网格后面
-    const extras = Array.from(block.children).filter(el => !el.classList.contains('character_select'));
+    const extras = Array.from(block.children).filter(el =>
+        !el.classList.contains('character_select') &&
+        !el.classList.contains('ccg-grid') &&
+        !el.classList.contains('ccg-card'),
+    );
 
     // 让列表块回到“可滚动块”形态，把网格交给我们自己的 .ccg-grid
     forceInline(block, {
@@ -547,8 +650,15 @@ function renderCards() {
         boxSizing: 'border-box',
     });
 
-    for (const st of stCards) {
-        const chid = Number(st.getAttribute('data-chid') || st.dataset.chid);
+    // 排序：收藏优先；收藏组与非收藏组内部按“最近聊天时间，否则导入时间”从新到旧
+    chids.sort((a, b) => {
+        const ka = cardSortKey(a);
+        const kb = cardSortKey(b);
+        if (ka.fav !== kb.fav) return ka.fav ? -1 : 1;
+        return kb.time - ka.time;
+    });
+
+    for (const chid of chids) {
         const card = buildCcgCard(chid);
         if (card) grid.appendChild(card);
     }
@@ -747,12 +857,14 @@ async function saveCharacterMeta(chid, newTagNames, newNote) {
     // 2) 标签：写回酒馆标签系统
     setCharacterTags(chid, newTagNames);
 
-    // 3) 重新渲染列表
+    // 3) 重新渲染列表，并定位回这张卡（不再跳到最上面）
     try {
         await printCharacters(true);
     } catch (e) {
         console.warn('[card-gallery] 重新渲染失败', e);
     }
+    renderCards(true);
+    setTimeout(() => scrollToCard(chid), 80);
 }
 
 function setCharacterTags(chid, newTagNames) {
@@ -1022,10 +1134,10 @@ jQuery(() => {
     // 3) 顶部工具栏：只留 导入角色卡 + 外链导入，其余收进“更多”
     safe('工具栏', buildHeader);
 
-    // 4) 卡片点击：选角色 / 打开编辑弹窗（ST 原生 click 只绑定在 .character_select 上）
+    // 4) 卡片点击：选角色 / 打开编辑弹窗 / 收藏（ST 原生 click 只绑定在 .character_select 上）
     safe('卡片点击', () => {
         $(document).on('click', '.ccg-card', async function (e) {
-            if (e.target.closest('.ccg-edit')) return;
+            if (e.target.closest('.ccg-edit, .ccg-fav')) return;
             const id = Number(this.getAttribute('data-chid'));
             if (!Number.isFinite(id)) return;
             try {
@@ -1043,6 +1155,13 @@ jQuery(() => {
             const card = this.closest('.ccg-card');
             const id = Number(card && card.getAttribute('data-chid'));
             if (Number.isFinite(id)) openEditDialog(id);
+        });
+        $(document).on('click', '.ccg-fav', function (e) {
+            e.stopPropagation();
+            e.preventDefault();
+            const card = this.closest('.ccg-card');
+            const id = Number(card && card.getAttribute('data-chid'));
+            if (Number.isFinite(id)) toggleFav(id);
         });
     });
 
