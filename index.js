@@ -94,6 +94,10 @@
  * v2.13.5：
  *   1. 三条横线按钮保持顶部对齐基准，再下移 0.6em，使其视觉中心与角色名/备注第一行对齐；
  *   2. 角色详情页与角色列表页使用相同偏移，两个面板的三条横线按钮位置一致。
+ *
+ * v2.13.6：
+ *   1. 继续下移三条横线按钮到 0.68em，使按钮最下面一条线与“楚”字最下面平齐；
+ *   2. 角色详情页按钮沿用相同偏移。
  */
 
 import {
@@ -115,7 +119,7 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
-const VERSION = '2.13.5';
+const VERSION = '2.13.6';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
@@ -651,8 +655,8 @@ function setSelectedChLabel(text, wrap) {
             minWidth: '0',
             maxWidth: '100%',
         });
-        // 三条横线固定顶部对齐；再下移 0.6em，使其视觉中心与备注第一行对齐
-        if (listBtn) forceInline(listBtn, { alignSelf: 'flex-start', marginTop: '0.6em' });
+        // 三条横线固定顶部对齐；再下移 0.68em，使其视觉中心与备注第一行对齐
+        if (listBtn) forceInline(listBtn, { alignSelf: 'flex-start', marginTop: '0.68em' });
     } else {
         // 列表页角色名：保持单行省略，给右侧按钮留出空间
         forceInline(btn, {
@@ -666,8 +670,8 @@ function setSelectedChLabel(text, wrap) {
             minWidth: '0',
             maxWidth: '100%',
         });
-        // 角色名行顶部对齐；三条横线再下移 0.6em，使其与角色名视觉中心对齐
-        if (listBtn) forceInline(listBtn, { alignSelf: 'flex-start', marginTop: '0.6em' });
+        // 角色名行顶部对齐；三条横线再下移 0.68em，使其与角色名视觉中心对齐
+        if (listBtn) forceInline(listBtn, { alignSelf: 'flex-start', marginTop: '0.68em' });
     }
 }
 

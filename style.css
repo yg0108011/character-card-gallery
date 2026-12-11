@@ -65,7 +65,7 @@
     padding: 2px 4px !important;
     margin: 0 !important;
     align-self: flex-start !important;
-    margin-top: 0.6em !important;
+    margin-top: 0.68em !important;
     color: var(--SmartThemeBodyColor) !important;
     font-size: calc(var(--mainFontSize) * 1.15) !important;
 }
