@@ -53,7 +53,7 @@
 }
 
 /* 三条横线（角色列表图标）：只保留图标、去掉边框底色，和“厉承修”同一行时字号对齐。
-   垂直居中对齐，保证角色列表页和角色详情页中图标与文字处于同一视觉行。 */
+   固定在顶部，保证角色列表页和角色详情页中三条横线位置一致。 */
 #right-nav-panel-tabs #rm_button_characters {
     background: transparent !important;
     border: none !important;
@@ -64,7 +64,7 @@
     aspect-ratio: auto !important;
     padding: 2px 4px !important;
     margin: 0 !important;
-    align-self: center !important;
+    align-self: flex-start !important;
     color: var(--SmartThemeBodyColor) !important;
     font-size: calc(var(--mainFontSize) * 1.15) !important;
 }
