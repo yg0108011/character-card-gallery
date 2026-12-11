@@ -45,6 +45,11 @@
  *   2. 导入 / 外链导入只保留图标，去掉按钮底色、边框；
  *   3. 角色卡去掉最外圈边框与底色，只保留图片本体；
  *   4. 两列卡片间距收紧（列/行 8px），更接近小红书卡片密度。
+ *
+ * v2.9.1：
+ *   修复 v2.9.0 把“三条横线”（角色列表图标）误移进“导入按钮栏”，导致在角色编辑器里
+ *   这个返回按钮消失、回不到角色卡列表的问题。现改回放进全局顶部 #right-nav-panel-tabs，
+ *   与“厉承修”同一行，角色列表 / 角色编辑器都能看到。
  */
 
 import {
@@ -66,7 +71,7 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
-const VERSION = '2.9.0';
+const VERSION = '2.9.1';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
@@ -191,17 +196,35 @@ function disableNativeGrid() {
 /* 顶部：新增搜索框；只保留 导入角色卡 + 外链导入，其余按钮收进“更多”。
    布局：林复（当前角色名）和 导入/外链 放在同一排，搜索框移到这排下面。 */
 function buildHeader() {
-    // 1) 把“角色列表”图标和“林复”（当前角色名）挪到按钮栏最前面，与 导入角色卡/外链导入 同一排；
-    //    同时隐藏顶部原来的“热切换区”（收藏头像 / “收藏角色…”提示文字），让“林复”这行升到最顶部。
+    // 1) 让“三条横线”（角色列表图标）和“厉承修”（当前角色名）放在同一行：
+    //    都放进全局顶部 #right-nav-panel-tabs，这样无论角色列表还是角色编辑器都能看到、
+    //    都能点三条横线返回角色卡列表。
+    const tabs = document.getElementById('right-nav-panel-tabs');
     const selectedCh = document.getElementById('rm_button_selected_ch');
-    const buttonBar = document.getElementById('rm_button_bar');
     const listBtn = document.getElementById('rm_button_characters');
-    if (selectedCh && buttonBar && selectedCh.parentElement !== buttonBar) {
-        buttonBar.prepend(selectedCh);
+    if (tabs) {
+        if (listBtn && listBtn.parentElement !== tabs) {
+            tabs.prepend(listBtn);
+        }
+        if (selectedCh && selectedCh.parentElement !== tabs) {
+            // “厉承修”本来就在这个全局顶部；若被挪走过，放回三条横线后面
+            if (listBtn && listBtn.parentElement === tabs) {
+                listBtn.after(selectedCh);
+            } else {
+                tabs.prepend(selectedCh);
+            }
+        }
     }
-    if (listBtn && buttonBar && listBtn.parentElement !== buttonBar) {
-        buttonBar.prepend(listBtn);
+    // 隐藏热切换区的收藏头像和“固定”按钮，但保留三条横线按钮本身
+    const pinDiv = document.getElementById('rm_button_panel_pin_div');
+    if (pinDiv) {
+        forceInline(pinDiv, { display: 'none' });
     }
+    const hotSwap = document.getElementById('HotSwapWrapper');
+    if (hotSwap) {
+        forceInline(hotSwap, { display: 'none' });
+    }
+    // 这一整行现在只剩已移走的三条横线，没有可见内容了 → 隐藏整行，让“厉承修”升到最顶部
     const topSwap = document.getElementById('CharListButtonAndHotSwaps');
     if (topSwap) {
         forceInline(topSwap, { display: 'none' });
