@@ -63,6 +63,11 @@
  *   2. 已收藏的角色卡左上角持续显示小猫图标，再次点击即可取消收藏；未收藏仍默认隐形、
  *      按下/聚焦时显示；
  *   3. 移除「扩展程序」面板里的“角色卡画廊”项与诊断功能，整个插件不再出现在扩展面板。
+ *
+ * v2.12.0：
+ *   1. 收藏小猫图标放大到约 2 倍，颜色改为银白色；
+ *   2. 角色卡详情（编辑器）顶部不再显示角色名，改为显示「角色备注」（没有备注则不显示）；
+ *      角色卡列表顶部仍显示 角色名 + 图标。
  */
 
 import {
@@ -84,7 +89,7 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
-const VERSION = '2.11.0';
+const VERSION = '2.12.0';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
@@ -595,6 +600,57 @@ function scrollToCard(chid) {
     }
 }
 
+/* 顶部“当前角色名”按钮（#rm_button_selected_ch 里的 h2）：
+   列表页显示角色名，角色详情（编辑器）显示角色备注；没有备注时整个按钮隐藏。 */
+function setSelectedChLabel(text, wrap) {
+    const btn = document.getElementById('rm_button_selected_ch');
+    const h2 = btn && btn.querySelector('h2');
+    if (!btn || !h2) return;
+    h2.textContent = text || '';
+    forceInline(btn, { display: text ? 'inline-flex' : 'none' });
+    if (wrap) {
+        // 备注：允许换行完整显示
+        forceInline(h2, {
+            whiteSpace: 'normal',
+            wordBreak: 'break-word',
+            overflow: 'visible',
+            textOverflow: 'clip',
+            maxWidth: '100%',
+        });
+    } else {
+        // 角色名：保持单行省略
+        forceInline(h2, {
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+        });
+    }
+}
+
+/* 列表页：把顶部名字恢复为当前角色名（从编辑器切回列表时，名字曾被改成备注） */
+function restoreSelectedChName() {
+    let ch = null;
+    try {
+        const ctx = (typeof SillyTavern !== 'undefined' && SillyTavern.getContext)
+            ? SillyTavern.getContext()
+            : null;
+        const cid = ctx && ctx.characterId;
+        if (cid !== undefined && cid !== null && cid !== '' && ctx.characters) {
+            ch = ctx.characters[cid];
+        }
+    } catch (e) {
+        /* 忽略 */
+    }
+    setSelectedChLabel(ch ? String(ch.name || '') : '', false);
+}
+
+/* 角色详情（编辑器）：顶部显示当前角色的备注，没有备注则隐藏 */
+function applyEditorNoteLabel(chid) {
+    const ch = characters[chid];
+    const note = ch ? String(getNote(ch) || '').trim() : '';
+    setSelectedChLabel(note, true);
+}
+
 /* 把 ST 原生渲染出来的 .character_select 卡全部替换成 ccg-* 卡；
    传 force=true 时，即使已是 ccg 卡，也会按收藏/最近时间重新排序并重绘
    （收藏、编辑保存后都需要 force）。 */
@@ -871,6 +927,16 @@ async function saveCharacterMeta(chid, newTagNames, newNote) {
     }
     renderCards(true);
     setTimeout(() => scrollToCard(chid), 80);
+
+    // 若正在编辑该角色，顶部备注同步更新
+    try {
+        const menuType = document.getElementById('right-nav-panel')?.dataset?.menuType;
+        if (menuType === 'character_edit') {
+            applyEditorNoteLabel(chid);
+        }
+    } catch (e) {
+        /* 忽略 */
+    }
 }
 
 function setCharacterTags(chid, newTagNames) {
@@ -994,11 +1060,20 @@ jQuery(() => {
     // 5) 立即重构一次（若角色列表已渲染）
     safe('卡片重构', renderCards);
 
-    // 6) 角色列表每次重绘后自动重新重构
+    // 6) 角色列表每次重绘后自动重新重构，并把顶部名字恢复为角色名
     safe('重绘监听', () => {
         eventSource.on(event_types.CHARACTER_PAGE_LOADED, () => {
             disableNativeGrid();
             renderCards();
+            restoreSelectedChName();
+        });
+    });
+
+    // 6.5) 角色详情（编辑器）打开时，顶部显示角色备注（没有备注则隐藏）
+    safe('编辑器顶部备注', () => {
+        eventSource.on(event_types.CHARACTER_EDITOR_OPENED, (chid) => {
+            // 延后一帧，等 ST 把名字写完再覆盖成备注
+            setTimeout(() => applyEditorNoteLabel(chid), 0);
         });
     });
 
