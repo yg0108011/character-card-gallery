@@ -26,7 +26,7 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
-const VERSION = '2.3.1';
+const VERSION = '2.4.0';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
@@ -309,57 +309,172 @@ function ensureEditButton(card) {
     else card[0].appendChild(btn);
 }
 
-/* 头像高度：按“列宽 × 1.5”写成像素值。
-   用 JS 读实际列宽再写像素高度，最可靠；这里用 inline + !important，
-   保证任何第三方主题 / 其它扩展的 !important 都盖不过它。 */
-function sizeAvatars() {
-    const block = document.getElementById('rm_print_characters_block');
-    if (!block) return;
-    block.querySelectorAll('.character_select.card-feed-item').forEach((el) => {
-        try {
-            let av = null;
-            try { av = el.querySelector(':scope > .avatar'); } catch (e) { av = null; }
-            if (!av || av.parentElement !== el) av = el.querySelector('.avatar');
-            const w = el.clientWidth;
-            if (av && w > 0) {
-                const px = Math.round(w * 1.5) + 'px';
-                av.style.setProperty('height', px, 'important');
-                av.style.setProperty('max-height', px, 'important');
-                av.style.setProperty('min-height', px, 'important');
-            }
-        } catch (e) {
-            console.warn('[character-card-gallery] 设置头像高度失败', e);
-        }
-    });
+/* 读酒馆主题变量（拿不到就用兜底值） */
+function themeVar(name, fallback) {
+    try {
+        const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+        if (v) return v;
+    } catch (e) { /* ignore */ }
+    return fallback;
 }
 
-function decorateCards() {
-    const block = document.querySelector('#rm_print_characters_block');
+/* 用 inline + !important 强写样式：优先级最高，任何主题 / 其它扩展都盖不过 */
+function forceInline(el, styles) {
+    if (!el) return;
+    for (const [k, v] of Object.entries(styles)) {
+        el.style.setProperty(k, v, 'important');
+    }
+}
+
+/* 重构版卡片渲染：显示布局完全由 JS 用 inline + !important 接管。
+   不再依赖外部 CSS 类，彻底避免与主题 / 其它扩展的样式冲突导致堆叠。
+   图片用“正常流 + 像素高度 + object-fit:contain”，完整显示、不裁切、不变形。 */
+function renderCards() {
+    const block = document.getElementById('rm_print_characters_block');
     if (!block) return;
-    block.querySelectorAll('.character_select').forEach((el) => {
+
+    const borderColor = themeVar('--SmartThemeBorderColor', 'transparent');
+    const tintColor = themeVar('--SmartThemeBlurTintColor', 'rgba(255,255,255,0.04)');
+
+    // 1) 网格容器：两列、行高由内容决定、顶部对齐、可滚动
+    forceInline(block, {
+        display: 'grid',
+        gridTemplateColumns: 'repeat(2, minmax(0px, 1fr))',
+        gridAutoRows: 'auto',
+        columnGap: '14px',
+        rowGap: '14px',
+        alignItems: 'start',
+        alignContent: 'start',
+        justifyContent: 'start',
+        padding: '12px',
+        boxSizing: 'border-box',
+        overflow: 'auto',
+    });
+
+    const cards = block.querySelectorAll('.character_select');
+    const fallbackW = Math.max(120, (block.clientWidth || 340) / 2 - 20);
+
+    cards.forEach((el) => {
         const card = $(el);
         card.addClass('card-feed-item');
+        // 去掉原生 flex 布局类，避免“左图右文”旧结构干扰
+        card.removeClass('entity_block flex-container wide100p alignitemsflexstart');
+
         ensureCardNote(card);
         ensureEditButton(card);
 
-        // 头像改用原始大图（酒馆缩略图是方形裁切，导致无法全图展示）
         const chid = Number(card.attr('data-chid'));
         const character = characters[chid];
         const full = getFullAvatarUrl(character);
-        if (full) {
-            const img = card.find('.avatar img');
-            if (img.length && img.attr('src') !== full) {
-                img.attr('src', full);
-                img.removeAttr('loading');
-                img.attr('decoding', 'async');
-            }
+        const img = card.find('.avatar img');
+        if (full && img.length && img.attr('src') !== full) {
+            img.attr('src', full);
+            img.removeAttr('loading');
+            img.attr('decoding', 'async');
+        }
+
+        const w = el.clientWidth || fallbackW;
+        const px = Math.round(w * 1.5) + 'px';
+
+        // 2) 卡片本体：普通块，宽度撑满网格列，高度由内容决定
+        forceInline(el, {
+            display: 'block',
+            position: 'relative',
+            width: '100%',
+            minWidth: '0',
+            maxWidth: '100%',
+            height: 'auto',
+            margin: '0',
+            padding: '0',
+            overflow: 'hidden',
+            borderRadius: '14px',
+            boxSizing: 'border-box',
+            border: '1px solid ' + borderColor,
+            background: tintColor,
+        });
+
+        // 3) 头像容器：普通块
+        const av = el.querySelector('.avatar');
+        if (av) {
+            forceInline(av, {
+                display: 'block',
+                position: 'relative',
+                width: '100%',
+                height: 'auto',
+                minWidth: '0',
+                maxWidth: '100%',
+                flex: 'none',
+                margin: '0',
+                padding: '0',
+                overflow: 'hidden',
+                borderRadius: '0',
+                border: 'none',
+                outline: 'none',
+                boxShadow: 'none',
+                background: 'transparent',
+            });
+        }
+
+        // 4) 图片：正常流 + 像素高度 + contain，完整显示、不裁切、不变形
+        if (img.length) {
+            forceInline(img[0], {
+                display: 'block',
+                position: 'static',
+                width: '100%',
+                height: px,
+                maxWidth: '100%',
+                minWidth: '0',
+                margin: '0',
+                padding: '0',
+                objectFit: 'contain',
+                objectPosition: 'center top',
+                border: 'none',
+                outline: 'none',
+                boxShadow: 'none',
+                borderRadius: '0',
+                background: 'transparent',
+            });
+        }
+
+        // 5) 文字区：纵向排布，顺序为 标签 → 名字 → 备注（由 CSS order 控制）
+        const cont = el.querySelector('.character_select_container');
+        if (cont) {
+            forceInline(cont, {
+                display: 'flex',
+                flexDirection: 'column',
+                flexWrap: 'nowrap',
+                alignItems: 'stretch',
+                width: '100%',
+                minWidth: '0',
+                maxWidth: '100%',
+                margin: '0',
+                padding: '8px 10px 10px 10px',
+                boxSizing: 'border-box',
+                background: 'transparent',
+            });
         }
     });
-    // 立即 + 下一帧 + 稳定后各写一次高度，覆盖“刚挂载还没布局完”的情况
-    sizeAvatars();
-    requestAnimationFrame(sizeAvatars);
-    setTimeout(sizeAvatars, 150);
+
     applySearch(currentQuery);
+
+    // 布局稳定后再补一次图片高度（图片加载 / 初次挂载可能尚未完成）
+    requestAnimationFrame(refreshImgHeights);
+    setTimeout(refreshImgHeights, 200);
+}
+
+/* 只重算图片像素高度（转屏 / 列宽变化时使用） */
+function refreshImgHeights() {
+    const block = document.getElementById('rm_print_characters_block');
+    if (!block) return;
+    const fallbackW = Math.max(120, (block.clientWidth || 340) / 2 - 20);
+    block.querySelectorAll('.character_select.card-feed-item').forEach((el) => {
+        const img = el.querySelector('.avatar img');
+        if (!img) return;
+        const w = el.clientWidth || fallbackW;
+        if (w > 0) {
+            img.style.setProperty('height', Math.round(w * 1.5) + 'px', 'important');
+        }
+    });
 }
 
 /* ------------------------------------------------------------------ *
@@ -721,13 +836,13 @@ jQuery(() => {
     safe('工具栏', buildHeader);
 
     // 4) 立即美化一次角色卡（隐藏版本号、加大卡片、加编辑按钮）
-    safe('卡片美化', decorateCards);
+    safe('卡片美化', renderCards);
 
     // 5) 角色列表每次重绘后自动重新美化，并抓取诊断快照
     safe('重绘监听', () => {
         eventSource.on(event_types.CHARACTER_PAGE_LOADED, () => {
             disableNativeGrid();
-            decorateCards();
+            renderCards();
             refreshDiagnosticReport();
             // 图片加载前/中/后各抓一次，扩展页“运行诊断”会展示最近一次
             setTimeout(captureDiagnostics, 400);
@@ -743,7 +858,7 @@ jQuery(() => {
             let timer = null;
             const observer = new MutationObserver(() => {
                 clearTimeout(timer);
-                timer = setTimeout(() => decorateCards(), 80);
+                timer = setTimeout(() => renderCards(), 80);
             });
             observer.observe(block, { childList: true });
         }
@@ -754,7 +869,7 @@ jQuery(() => {
         let rt = null;
         $(window).on('resize', () => {
             clearTimeout(rt);
-            rt = setTimeout(sizeAvatars, 120);
+            rt = setTimeout(refreshImgHeights, 120);
         });
     });
 

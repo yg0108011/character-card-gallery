@@ -207,37 +207,38 @@
 }
 
 /* 头像 = 原始大图：完整展示，不裁切、不变形。
-   关键：高度由 JS 按“列宽 × 1.5”写成像素值（见 index.js 的 sizeAvatars()），
-   彻底不依赖 CSS 百分比 / aspect-ratio / 图片加载时机 → 网格行高始终正确，不会堆叠。 */
+   关键布局由 index.js 的 renderCards() 用 inline + !important 强写：
+   图片走正常流、像素高度、object-fit:contain。这里的 CSS 仅作兜底。 */
 .character_select.card-feed-item > .avatar {
-    position: relative !important;
     display: block !important;
+    position: relative !important;
     width: 100% !important;
-    height: auto;
+    height: auto !important;
     min-width: 0 !important;
     max-width: 100% !important;
     margin: 0 !important;
+    padding: 0 !important;
     border-radius: 0 !important;
     border: none !important;
     outline: none !important;
     box-shadow: none !important;
-    flex: 0 0 auto !important;
+    flex: none !important;
+    background: transparent !important;
     overflow: hidden !important;
 }
 .character_select.card-feed-item > .avatar img {
-    position: absolute !important;
-    inset: 0 !important;
     display: block !important;
     width: 100% !important;
-    height: 100% !important;
     max-width: 100% !important;
     margin: 0 !important;
+    padding: 0 !important;
     object-fit: contain !important;
     object-position: center top !important;
     border-radius: 0 !important;
     border: none !important;
     outline: none !important;
     box-shadow: none !important;
+    background: transparent !important;
 }
 
 /* 底部文字区（正常流，位于图片下方）：标签 → 名字 → 备注 */
