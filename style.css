@@ -1,6 +1,7 @@
 /* ==================================================================
    角色卡画廊 —— 跟随酒馆主题美化
    所有颜色 / 字体 / 字号均使用酒馆主题变量，自动跟随用户的美化设置。
+   布局全部使用正常流（相对布局），不使用绝对/固定定位，手机端更稳定。
    ================================================================== */
 
 /* ---------- 只隐藏分页条 ---------- */
@@ -8,7 +9,7 @@
     display: none !important;
 }
 
-/* ---------- 顶部工具栏（酒馆按钮 + 搜索框） ---------- */
+/* ---------- 顶部工具栏（酒馆按钮 + 按钮 + 搜索框） ---------- */
 #right-nav-panel-tabs {
     display: flex !important;
     flex-wrap: wrap !important;
@@ -16,18 +17,18 @@
     gap: 6px !important;
 }
 
-/* 酒馆按钮（当前角色名）：保持纯文字，不加圆圈/底色 */
+/* 酒馆按钮（当前角色名）：不撑满，让导入按钮紧挨在旁边 */
 #rm_button_selected_ch {
     display: inline-flex !important;
     align-items: center !important;
-    max-width: 100% !important;
+    max-width: 50% !important;
     min-width: 0 !important;
     padding: 2px 4px !important;
     border: none !important;
     outline: none !important;
     background: transparent !important;
     cursor: pointer !important;
-    flex: 1 1 auto !important;
+    flex: 0 1 auto !important;
     opacity: 1 !important;
 }
 #rm_button_selected_ch h2 {
@@ -43,7 +44,7 @@
     background: transparent !important;
 }
 
-/* 搜索框（放在按钮栏下方） */
+/* 搜索框（放在按钮栏下方，正常流） */
 #card-feed-search {
     width: 100% !important;
     box-sizing: border-box !important;
@@ -98,19 +99,17 @@
     font-size: var(--mainFontSize) !important;
 }
 
-/* “更多”菜单：竖向列表，收纳 新建/群聊/收藏/标签 等按钮 */
+/* “更多”菜单：正常流，展开时换行显示在按钮栏下方（不用 fixed/绝对定位） */
 #card-feed-menu {
     display: none !important;
-    position: fixed !important;
-    z-index: 100000 !important;
-    min-width: 140px !important;
+    flex: 0 0 100% !important;
+    flex-direction: column !important;
+    gap: 4px !important;
     padding: 6px !important;
     border-radius: 10px !important;
     border: 1px solid var(--SmartThemeBorderColor) !important;
     background: var(--SmartThemeBlurTintColor) !important;
     box-shadow: 0 6px 24px var(--SmartThemeShadowColor) !important;
-    flex-direction: column !important;
-    gap: 4px !important;
 }
 #card-feed-menu.open {
     display: flex !important;
@@ -163,6 +162,7 @@
     gap: 14px !important;
     padding: 12px !important;
     align-content: start !important;
+    align-items: start !important;
 }
 @media (min-width: 720px) {
     #rm_print_characters_block {
@@ -180,11 +180,10 @@
     grid-column: 1 / -1 !important;
 }
 
-/* ---------- 单张角色卡（大图卡片：完整展示头像） ---------- */
-/* 不固定比例，头像按原始比例完整显示；文字区绝对定位贴底，与头像不重叠 */
+/* ---------- 单张角色卡（正常流：上图下字，完整展示头像） ---------- */
 .character_select.card-feed-item {
-    position: relative !important;
-    display: block !important;
+    display: flex !important;
+    flex-direction: column !important;
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
@@ -200,15 +199,14 @@
     cursor: pointer !important;
 }
 .character_select.card-feed-item:hover {
-    background: transparent !important;
-    background-color: transparent !important;
+    background: var(--SmartThemeBlurTintColor) !important;
 }
 .character_select.card-feed-item.is_fav > .avatar {
     outline: none !important;
     box-shadow: none !important;
 }
 
-/* 背景大图 = 角色头像：完整展示，不裁切 */
+/* 头像 = 原始大图：完整展示，不裁切、不变形 */
 .character_select.card-feed-item > .avatar {
     display: block !important;
     width: 100% !important;
@@ -221,43 +219,41 @@
     border: none !important;
     outline: none !important;
     box-shadow: none !important;
-    z-index: 0 !important;
+    flex: 0 0 auto !important;
 }
 .character_select.card-feed-item > .avatar img {
     display: block !important;
     width: 100% !important;
     height: auto !important;
     max-width: 100% !important;
+    object-fit: contain !important;
+    object-position: center top !important;
     border-radius: 0 !important;
     border: none !important;
     outline: none !important;
     box-shadow: none !important;
 }
 
-/* 底部文字区：标签（上）→ 名字 → 备注（下） */
+/* 底部文字区（正常流，位于图片下方）：标签 → 名字 → 备注 */
 .character_select.card-feed-item .character_select_container {
-    position: absolute !important;
-    left: 0 !important;
-    right: 0 !important;
-    bottom: 0 !important;
-    top: auto !important;
-    width: 100% !important;
-    min-width: 0 !important;
-    max-width: 100% !important;
-    margin: 0 !important;
-    padding: 40px 10px 10px 10px !important;
+    position: static !important;
     display: flex !important;
     flex-direction: column !important;
     align-items: stretch !important;
     gap: 3px !important;
-    background: linear-gradient(
-        to top,
-        rgba(0, 0, 0, 0.92) 0%,
-        rgba(0, 0, 0, 0.62) 48%,
-        rgba(0, 0, 0, 0) 100%
-    ) !important;
-    z-index: 2 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 8px 10px 10px 10px !important;
     box-sizing: border-box !important;
+    background: transparent !important;
+}
+
+/* 隐藏收藏星标与勾选框（卡片保持干净，避免其怪异定位影响布局） */
+.character_select.card-feed-item .ch_fav_icon,
+.character_select.card-feed-item .ch_fav {
+    display: none !important;
 }
 
 /* 标签 */
@@ -273,36 +269,37 @@
     align-items: center !important;
     padding: 1px 8px !important;
     border-radius: 999px !important;
-    border: 1px solid rgba(255, 255, 255, 0.38) !important;
-    background: rgba(0, 0, 0, 0.38) !important;
-    color: rgba(255, 255, 255, 0.92) !important;
+    border: 1px solid var(--SmartThemeBorderColor) !important;
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 60%, transparent) !important;
+    color: var(--SmartThemeBodyColor) !important;
     font-family: inherit !important;
     font-size: calc(var(--mainFontSize) * 0.66) !important;
     line-height: 1.5 !important;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6) !important;
 }
 .character_select.card-feed-item .tags .tag .tag_remove {
     display: none !important;
 }
 
-/* 角色名 */
+/* 角色名（与编辑按钮同一排） */
 .character_select.card-feed-item .character_name_block {
     order: 2 !important;
-    display: block !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
     margin: 0 !important;
-    gap: 0 !important;
 }
 .character_select.card-feed-item .ch_name {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
     display: block !important;
     font-family: inherit !important;
     font-size: calc(var(--mainFontSize) * 1.05) !important;
     font-weight: 700 !important;
-    color: #ffffff !important;
+    color: var(--SmartThemeBodyColor) !important;
     line-height: 1.2 !important;
     white-space: nowrap !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85) !important;
 }
 .character_select.card-feed-item .character_name_block .ch_additional_info,
 .character_select.card-feed-item .character_name_block .ch_assistant,
@@ -316,13 +313,12 @@
     display: none !important;
     font-family: inherit !important;
     font-size: calc(var(--mainFontSize) * 0.78) !important;
-    color: rgba(255, 255, 255, 0.82) !important;
+    color: var(--SmartThemeEmColor) !important;
     line-height: 1.35 !important;
     margin: 0 !important;
     white-space: normal !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8) !important;
 }
 .character_select.card-feed-item.card-feed-has-note .ch_description {
     display: -webkit-box !important;
@@ -330,49 +326,33 @@
     -webkit-box-orient: vertical !important;
 }
 
-/* 收藏星标：左上角 */
-.character_select.card-feed-item .ch_fav_icon {
-    position: absolute !important;
-    top: 8px !important;
-    left: 8px !important;
-    z-index: 3 !important;
-    display: none !important;
-    font-size: calc(var(--mainFontSize) * 1.05) !important;
-    color: #ffd166 !important;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85) !important;
-}
-.character_select.card-feed-item.is_fav .ch_fav_icon {
-    display: block !important;
-}
-
-/* 隐形编辑按钮：右上角，悬浮显示 */
+/* 隐形编辑按钮：名字右侧，悬浮显示（正常流，不用绝对定位） */
 .character_select.card-feed-item .card-feed-edit {
-    position: absolute !important;
-    top: 8px !important;
-    right: 8px !important;
-    z-index: 4 !important;
+    flex: 0 0 auto !important;
+    margin-left: auto !important;
     width: calc(var(--mainFontSize) * 1.7) !important;
     height: calc(var(--mainFontSize) * 1.7) !important;
     border-radius: 999px !important;
-    border: 1px solid rgba(255, 255, 255, 0.4) !important;
-    background: rgba(0, 0, 0, 0.45) !important;
-    color: #ffffff !important;
+    border: 1px solid var(--SmartThemeBorderColor) !important;
+    background: transparent !important;
+    color: var(--SmartThemeBodyColor) !important;
     opacity: 0 !important;
-    transition: opacity 0.15s ease, background 0.15s ease !important;
+    transition: opacity 0.15s ease !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
     cursor: pointer !important;
     font-size: calc(var(--mainFontSize) * 0.8) !important;
-    margin: 0 !important;
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
     padding: 0 !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    white-space: nowrap !important;
 }
 .character_select.card-feed-item:hover .card-feed-edit,
 .character_select.card-feed-item .card-feed-edit:focus-visible {
     opacity: 1 !important;
-}
-.character_select.card-feed-item .card-feed-edit:hover {
-    background: rgba(0, 0, 0, 0.72) !important;
 }
 
 /* 搜索命中的隐藏 */

@@ -26,7 +26,7 @@ import { accountStorage } from '../../../../scripts/util/AccountStorage.js';
 console.log('[character-card-gallery] 模块已开始加载');
 
 const extensionName = 'character-card-gallery';
-const VERSION = '1.8.0';
+const VERSION = '1.9.0';
 const PER_PAGE_KEY = 'Characters_PerPage';
 const LARGE_PAGE_SIZE = '1000';
 
@@ -101,6 +101,13 @@ function getTagsForCharacter(chid) {
         if (tag) list.push(tag);
     }
     return list;
+}
+
+/* 酒馆的角色卡头像缩略图是“方形裁切”，所以列表里永远看不到完整图。
+   这里改用 /characters/<文件名> 直接取原始大图，完整展示、不裁切。 */
+function getFullAvatarUrl(character) {
+    if (!character || !character.avatar || character.avatar === 'none') return '';
+    return '/characters/' + encodeURIComponent(character.avatar);
 }
 
 /* ------------------------------------------------------------------ *
@@ -179,9 +186,8 @@ function buildHeader() {
         });
         const menu = $('<div>', { id: 'card-feed-menu', class: 'card-feed-menu' });
 
-        // 菜单放进角色面板内部（而不是 body），手机端点菜单项不会被当成“面板外点击”
-        const menuHost = document.querySelector('#rm_characters_block') || document.body;
-        menu.appendTo(menuHost);
+        // 菜单作为按钮栏里的正常流元素（相对布局，不做 fixed/绝对定位），展开时换行显示在按钮栏下方
+        menu.appendTo('#rm_button_bar');
 
         // 收纳项：点按直接触发对应原生按钮（按钮保持原位，只隐藏，不移动 → 不跳页）
         const menuItems = [
@@ -225,11 +231,6 @@ function buildHeader() {
         // 打开/收起菜单
         btn.on('click', function (e) {
             e.stopPropagation();
-            const rect = this.getBoundingClientRect();
-            menu.css({
-                left: Math.max(8, Math.round(rect.left)),
-                top: Math.round(rect.bottom + 6),
-            });
             menu.toggleClass('open');
         });
         $(document).on('click', function (e) {
@@ -299,7 +300,10 @@ function ensureEditButton(card) {
         const chid = Number(card.attr('data-chid'));
         openEditDialog(chid);
     });
-    card[0].appendChild(btn);
+    // 编辑按钮放在名字同一排（正常流），不使用绝对定位
+    const nameBlock = card.find('.character_name_block');
+    if (nameBlock.length) nameBlock.append(btn);
+    else card[0].appendChild(btn);
 }
 
 function decorateCards() {
@@ -310,6 +314,19 @@ function decorateCards() {
         card.addClass('card-feed-item');
         ensureCardNote(card);
         ensureEditButton(card);
+
+        // 头像改用原始大图（酒馆缩略图是方形裁切，导致无法全图展示）
+        const chid = Number(card.attr('data-chid'));
+        const character = characters[chid];
+        const full = getFullAvatarUrl(character);
+        if (full) {
+            const img = card.find('.avatar img');
+            if (img.length && img.attr('src') !== full) {
+                img.attr('src', full);
+                img.attr('loading', 'lazy');
+                img.attr('decoding', 'async');
+            }
+        }
     });
     applySearch(currentQuery);
 }
@@ -498,6 +515,11 @@ function runDiagnostics() {
             if (img) {
                 const ir = img.getBoundingClientRect();
                 add('头像', Math.round(ir.width) + '×' + Math.round(ir.height), ir.width <= 0 || ir.height <= 0);
+                if (img.naturalWidth && img.naturalHeight) {
+                    add('原图', img.naturalWidth + '×' + img.naturalHeight, false);
+                }
+                const src = img.getAttribute('src') || '';
+                add('图源', src.indexOf('/characters/') === 0 ? '原始图' : '缩略图', src.indexOf('/characters/') !== 0);
             } else {
                 add('头像', '缺失', true);
             }
