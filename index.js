@@ -120,6 +120,10 @@
  *   1. 修复角色详情页顶部备注闪烁：编辑器打开后，ST 仍会周期性触发
  *      CHARACTER_PAGE_LOADED，之前的逻辑会把“角色名 + 导入按钮”重新刷回顶部，
  *      与备注互相覆盖。现在列表页头部逻辑在编辑器打开时直接跳过，不再互相打架。
+ *
+ * v2.13.12：
+ *   1. 详情页备注改为纯展示、不响应点击，避免点备注时触发酒馆原生“当前角色名”
+ *      按钮的跳转，和列表页头部来回切换造成闪烁；返回列表仍用左侧三条横线按钮。
  */
 
 import {
@@ -603,10 +607,12 @@ function setSelectedChLabel(text, wrap) {
     h2.textContent = text || '';
     forceInline(btn, { display: text ? 'inline-flex' : 'none' });
     if (wrap) {
-        // 详情页备注：完整显示，可换行，不省略；占满整行可用宽度
+        // 详情页备注：只作为信息展示，不接受点击，避免点到备注时触发酒馆原生
+        // “当前角色名按钮”的跳转逻辑，与列表页头部互相覆盖导致闪烁。
         forceInline(btn, {
             maxWidth: '100%',
             alignSelf: 'flex-start',
+            pointerEvents: 'none',
         });
         forceInline(h2, {
             whiteSpace: 'normal',
@@ -617,10 +623,11 @@ function setSelectedChLabel(text, wrap) {
             maxWidth: '100%',
         });
     } else {
-        // 列表页角色名：保持单行省略，给右侧按钮留出空间
+        // 列表页角色名：保持可点击（进入编辑器），单行省略，给右侧按钮留出空间
         forceInline(btn, {
             maxWidth: '50%',
             alignSelf: 'flex-start',
+            pointerEvents: 'auto',
         });
         forceInline(h2, {
             whiteSpace: 'nowrap',
