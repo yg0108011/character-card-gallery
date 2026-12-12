@@ -115,6 +115,11 @@
  * v2.13.10：
  *   1. 代码重构：移除与 style.css 完全重复的内联样式、未使用的常量与死代码，
  *      保持所有功能与视觉效果不变。
+ *
+ * v2.13.11：
+ *   1. 修复角色详情页顶部备注闪烁：编辑器打开后，ST 仍会周期性触发
+ *      CHARACTER_PAGE_LOADED，之前的逻辑会把“角色名 + 导入按钮”重新刷回顶部，
+ *      与备注互相覆盖。现在列表页头部逻辑在编辑器打开时直接跳过，不再互相打架。
  */
 
 import {
@@ -645,8 +650,20 @@ function setHeaderButtonsVisible(visible) {
     if (menu) menu.classList.remove('open');
 }
 
+/* 当前是否处于「角色详情 / 编辑器」页。
+   编辑器打开时 ST 仍可能触发 CHARACTER_PAGE_LOADED（例如 Token 重算、列表重绘），
+   若此时再套用列表页头部，就会把“角色名 + 导入按钮”短暂刷回顶部，造成备注闪烁。 */
+function isEditorOpen() {
+    try {
+        return document.getElementById('right-nav-panel')?.dataset?.menuType === 'character_edit';
+    } catch (e) {
+        return false;
+    }
+}
+
 /* 列表页顶部：三条横线 + 当前角色名 + 导入/外链/更多；搜索框在下面 */
 function applyListHeader() {
+    if (isEditorOpen()) return; // 编辑器页由 applyEditorHeader 负责，避免互相覆盖
     let ch = null;
     try {
         const ctx = (typeof SillyTavern !== 'undefined' && SillyTavern.getContext)
@@ -923,13 +940,8 @@ async function saveCharacterMeta(chid, newTagNames, newNote) {
     setTimeout(() => scrollToCard(chid), 80);
 
     // 若正在编辑该角色，顶部备注同步更新
-    try {
-        const menuType = document.getElementById('right-nav-panel')?.dataset?.menuType;
-        if (menuType === 'character_edit') {
-            applyEditorHeader(chid);
-        }
-    } catch (e) {
-        /* 忽略 */
+    if (isEditorOpen()) {
+        applyEditorHeader(chid);
     }
 }
 
@@ -1095,8 +1107,7 @@ jQuery(() => {
 
     // 8.5) 根据当前所在页面初始化顶部按钮显示状态（若插件加载时已在编辑器里）
     safe('顶部状态初始化', () => {
-        const menuType = document.getElementById('right-nav-panel')?.dataset?.menuType;
-        if (menuType === 'character_edit') {
+        if (isEditorOpen()) {
             const ctx = (typeof SillyTavern !== 'undefined' && SillyTavern.getContext)
                 ? SillyTavern.getContext()
                 : null;
