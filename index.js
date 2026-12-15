@@ -158,6 +158,11 @@
  *      小猫只追加不清空按钮，旧图标由 style.css 永久隐藏，不与 fork 抢内容；
  *   2. 小猫大小改为跟随角色名字号（≈0.78×名字字号），不再跟随 --mainFontSize 变大；
  *   3. 对齐不再依赖 h2 节点存在；新增每 1.5 秒定时自校准，fork 覆盖样式后自动修正。
+ *
+ * v2.14.5：
+ *   1. 修复定时自校准导致小猫图标每 1.5 秒上下跳动：量位置前先排除已加的 transform，
+ *      偏移与上次一致（≤0.25px）就不重写样式，自校准变成幂等操作；
+ *   2. 小猫放大：≈1.0 × 角色名字号（比角色名文字略大、更醒目）。
  */
 
 import {
@@ -721,8 +726,8 @@ function ensureCatIcon(listBtn) {
     if (svg) svg.setAttribute('stroke-width', '2.2');
 }
 
-/* 小猫大小跟随角色名字号：量取角色名按钮的实算字号，猫盒 ≈ 0.78 × 字号，
-   让小猫与角色名文字高度相当（不再跟 --mainFontSize 走，避免过大）。 */
+/* 小猫大小跟随角色名字号：量取角色名按钮的实算字号，猫盒 ≈ 1.0 × 字号，
+   让小猫比角色名文字略大、更醒目（不再跟 --mainFontSize 走，避免过大）。 */
 function sizeCatIcon(listBtn) {
     ensureCatIcon(listBtn);
     const cat = listBtn.querySelector('.ccg-cat-icon');
@@ -737,15 +742,34 @@ function sizeCatIcon(listBtn) {
             /* 忽略，退回默认 14px */
         }
     }
-    const px = Math.max(10, Math.round(sz * 0.78 * 10) / 10).toFixed(1);
+    const px = Math.max(12, Math.round(sz * 1.0 * 10) / 10).toFixed(1);
     forceInline(cat, { width: px + 'px', height: px + 'px' });
 }
 
 /* 运行时自校准对齐（替代写死偏移）：
    - 列表页：小猫图标中心与角色名中心重合，记录基准（名字中心/顶边）；
-   - 详情页：小猫图标保持列表页基准位置（两页零位移），备注第一行与角色名同位置。 */
+   - 详情页：小猫图标保持列表页基准位置（两页零位移），备注第一行与角色名同位置。
+   幂等设计：量位置时先排除已加的 transform（量完立刻还原，不产生闪烁），
+   算出偏移与上一次一致（≤0.25px）就不重复写样式——定时自校准不会引起跳动。 */
 let headerAlignRef = null; // { nameCenterY, nameTopY } 相对视口，px
 let currentHeaderMode = 'list';
+let lastCatDy = null;
+let lastNoteDy = null;
+
+/* 量取元素不含 transform 的基础位置（暂存并清掉 transform，量完立即还原，
+   同一 JS 任务内不会触发重绘，用户看不到闪烁） */
+function baseRect(el) {
+    const prev = el.style.getPropertyValue('transform');
+    const prevPrio = el.style.getPropertyPriority('transform');
+    el.style.setProperty('transform', 'none');
+    const r = el.getBoundingClientRect();
+    if (prev) {
+        el.style.setProperty('transform', prev, prevPrio);
+    } else {
+        el.style.removeProperty('transform');
+    }
+    return r;
+}
 
 function alignHeaderControls(wrap) {
     const listBtn = document.getElementById('rm_button_characters');
@@ -753,9 +777,9 @@ function alignHeaderControls(wrap) {
     if (!listBtn) return;
     ensureCatIcon(listBtn);
     sizeCatIcon(listBtn);
-    const cr = listBtn.getBoundingClientRect();
+    const cr = baseRect(listBtn);
     if (!cr.width || !cr.height) return;
-    const catCenterY = cr.top + cr.height / 2;
+    const catBaseCenterY = cr.top + cr.height / 2;
 
     if (!wrap) {
         // 列表页：以当前可见角色名为基准（先清掉详情页遗留的位移，再量真实位置）
@@ -767,8 +791,11 @@ function alignHeaderControls(wrap) {
             }
         }
         if (headerAlignRef) {
-            const dy = headerAlignRef.nameCenterY - catCenterY;
-            forceInline(listBtn, { transform: 'translateY(' + dy.toFixed(2) + 'px)' });
+            const dy = headerAlignRef.nameCenterY - catBaseCenterY;
+            if (lastCatDy === null || Math.abs(dy - lastCatDy) > 0.25) {
+                forceInline(listBtn, { transform: 'translateY(' + dy.toFixed(2) + 'px)' });
+                lastCatDy = dy;
+            }
         }
         return;
     }
@@ -776,26 +803,36 @@ function alignHeaderControls(wrap) {
     // 详情页：优先复用列表页基准（两页小猫图标同一位置）；
     // 若没有基准（未经过列表页），退化为与备注文字垂直居中
     if (headerAlignRef) {
-        const dy = headerAlignRef.nameCenterY - catCenterY;
-        forceInline(listBtn, { transform: 'translateY(' + dy.toFixed(2) + 'px)' });
+        const dy = headerAlignRef.nameCenterY - catBaseCenterY;
+        if (lastCatDy === null || Math.abs(dy - lastCatDy) > 0.25) {
+            forceInline(listBtn, { transform: 'translateY(' + dy.toFixed(2) + 'px)' });
+            lastCatDy = dy;
+        }
         if (btn && btn.style.display !== 'none') {
-            const nr = btn.getBoundingClientRect();
+            const nr = baseRect(btn);
             if (nr.width && nr.height) {
                 const dyNote = headerAlignRef.nameTopY - nr.top;
-                forceInline(btn, { transform: 'translateY(' + dyNote.toFixed(2) + 'px)' });
+                if (lastNoteDy === null || Math.abs(dyNote - lastNoteDy) > 0.25) {
+                    forceInline(btn, { transform: 'translateY(' + dyNote.toFixed(2) + 'px)' });
+                    lastNoteDy = dyNote;
+                }
             }
         }
     } else if (btn && btn.style.display !== 'none') {
-        const nr = btn.getBoundingClientRect();
+        const nr = baseRect(btn);
         if (nr.width && nr.height) {
-            const dy = (nr.top + nr.height / 2) - catCenterY;
-            forceInline(listBtn, { transform: 'translateY(' + dy.toFixed(2) + 'px)' });
+            const dy = (nr.top + nr.height / 2) - catBaseCenterY;
+            if (lastCatDy === null || Math.abs(dy - lastCatDy) > 0.25) {
+                forceInline(listBtn, { transform: 'translateY(' + dy.toFixed(2) + 'px)' });
+                lastCatDy = dy;
+            }
         }
     }
 }
 
-/* 定时自校准兜底：酒馆 fork 异步重绘头部时会覆盖 inline 样式，
-   每 1.5 秒按当前页（列表/详情）重新对齐一次，保证最终稳定。 */
+/* 定时自校准兜底：酒馆 fork 异步重绘头部时会覆盖 inline 样式。
+   每 1.5 秒按当前页（列表/详情）重新对齐一次；对齐是幂等的——
+   位置没变化就不会重写样式，不会引起图标上下跳动。 */
 if (typeof setInterval === 'function') {
     setInterval(() => {
         alignHeaderControls(currentHeaderMode === 'detail');
