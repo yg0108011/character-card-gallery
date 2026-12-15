@@ -26,6 +26,12 @@
    v2.16.4（按用户要求：外链导入不再隐藏，直接挪进收纳菜单）：
      外链导入按钮本体放进“收纳（···）”菜单当第一行——真实按钮、真实可点，
      菜单收起时自然不可见，展开时按菜单行样式显示（见下方 #card-feed-menu #external_import_button）。
+   v2.16.5（按用户反馈与建议：顶栏改为左右布局）：
+     1. 羊驼 + 西柚挪到顶栏最右侧：绝对定位容器 #ccg-right-tools 锚在顶栏右上角、
+        脱离 flex 流——fork 塞任何占位元素都不可能再顶开羊驼和西柚（间距恒 6px）；
+     2. 角色名 h2 的 overflow 改为 visible——任何笔画（如“厉”的顶横）不再被裁掉；
+     3. 外链导入按钮恢复全局隐藏 + 收纳菜单里自定义菜单行代理（该 fork 的外链按钮
+        是带输入框/头像的组件，直接显示会渲染成空框）。
    ================================================================== */
 
 /* ---------- 只隐藏分页条 ---------- */
@@ -33,18 +39,38 @@
     display: none !important;
 }
 
-/* ---------- 顶部工具栏（猫图标 + 角色名 + 羊驼 + 西柚 + 搜索框） ---------- */
+/* ---------- 顶部工具栏（左侧：猫图标 + 角色名；右侧：羊驼 + 西柚 + 搜索框） ---------- */
 /* 整行：顶边锚定；两页共用同一条顶栏，不做任何页间补偿。
-   --ccg-cat-scale：猫图标高度 = 角色名高度 × 该系数（用户嫌猫大就调小它） */
+   --ccg-cat-scale：猫图标高度 = 角色名高度 × 该系数（用户嫌猫大就调小它）。
+   v2.16.5：顶栏改为 position:relative，作为右侧工具容器的定位锚点。 */
 #right-nav-panel-tabs,
 #right-nav-panel #right-nav-panel-tabs {
     --ccg-cat-scale: 0.7;
+    position: relative !important;
     display: flex !important;
     flex-wrap: wrap !important;
     align-items: flex-start !important;
     gap: 6px !important;
     margin-top: 20px !important;
     padding-top: 0 !important;
+}
+
+/* v2.16.5：右侧工具容器（羊驼 + 西柚）——绝对定位锚在顶栏右上角、脱离 flex 流。
+   不管 fork 在顶栏里塞什么占位元素，都不可能把羊驼和西柚顶开；
+   两按钮之间间距恒为 6px，图标顶边与角色名顶边同高（top:0）。 */
+#ccg-right-tools {
+    position: absolute !important;
+    top: 0 !important;
+    right: 0 !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: flex-start !important;
+    justify-content: flex-end !important;
+    gap: 6px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    z-index: 20 !important;
+    pointer-events: auto !important;
 }
 
 /* 酒馆按钮（列表页 = 当前角色名；详情页 = 角色备注）：
@@ -78,8 +104,10 @@
     line-height: 1 !important;
     color: var(--SmartThemeBodyColor) !important;
     white-space: nowrap !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
+    /* v2.16.5：overflow 改 visible——不再裁切笔画（“厉”字顶横曾被裁掉一截）；
+       长名字靠按钮的 max-width 约束，不再做省略号截断 */
+    overflow: visible !important;
+    text-overflow: clip !important;
     border: none !important;
     outline: none !important;
     background: transparent !important;
@@ -166,46 +194,16 @@
     width: auto !important;
 }
 
-/* 外链导入按钮：按钮本体直接放进“收纳（···）”菜单当第一行（v2.16.4）。
-   不在菜单内时（fork 挪回顶栏的瞬间、或菜单尚未创建）一律不显示；
-   在菜单内时按菜单行样式真实显示、真实可点，菜单收起时自然不可见。
-   这条“菜单内”规则必须在全局隐藏规则之后，靠同特异性后出现 + 双 id 覆盖。 */
+/* 外链导入按钮：按钮本体保持隐藏（放在隐藏宿主里，功能由收纳菜单的
+   自定义“外链导入”行代理触发）。v2.16.4 曾把按钮本体放进菜单——实测该 fork
+   的外链按钮是带输入框和头像的组件，直接显示会渲染成一个空框，故 v2.16.5
+   恢复全局隐藏；fork 若用 inline style 把它重新显示，自愈逻辑会再藏起来。 */
 #external_import_button,
 #right-nav-panel #external_import_button,
 #right-nav-panel-tabs #external_import_button {
     display: none !important;
 }
-#card-feed-menu #external_import_button.card-feed-menu-row, #card-feed-menu #external_import_button {
-    display: flex !important;
-    align-items: center !important;
-    gap: 8px !important;
-    width: 100% !important;
-    box-sizing: border-box !important;
-    margin: 0 !important;
-    padding: 6px 10px !important;
-    border: none !important;
-    outline: none !important;
-    border-radius: 8px !important;
-    background: transparent !important;
-    color: var(--SmartThemeBodyColor) !important;
-    font-family: inherit !important;
-    font-size: var(--mainFontSize) !important;
-    line-height: 1.4 !important;
-    text-align: left !important;
-    white-space: nowrap !important;
-    height: auto !important;
-    cursor: pointer !important;
-    box-shadow: none !important;
-}
-#card-feed-menu #external_import_button.card-feed-menu-row:hover, #card-feed-menu #external_import_button:hover {
-    background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 60%, transparent) !important;
-}
-#card-feed-menu #external_import_button.card-feed-menu-row i, #card-feed-menu #external_import_button i {
-    width: 1.2em !important;
-    text-align: center !important;
-    flex: 0 0 auto !important;
-}
-/* 外链导入按钮的隐藏宿主：菜单创建前暂存按钮用，不可见、不参与布局 */
+/* 外链导入按钮的隐藏宿主：不可见、不参与布局（index.js 创建） */
 #ccg-external-host {
     display: none !important;
     position: absolute !important;

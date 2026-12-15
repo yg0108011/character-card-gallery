@@ -305,6 +305,16 @@
  *      （菜单尚未创建时暂存页面底部隐藏宿主，创建后立即移入）；
  *   3. style.css 新增 #card-feed-menu #external_import_button 菜单行样式
  *      （透明底、整行可点、hover 高亮，与其它菜单行一致）。
+ *
+ * v2.16.5（按用户反馈与建议：顶栏改为左右布局）：
+ *   1. 羊驼 + 西柚挪到顶栏最右侧：放进自建的绝对定位容器 #ccg-right-tools
+ *      （锚在顶栏右上角、脱离 flex 流）——fork 在顶栏里塞任何占位元素都
+ *      不可能再把羊驼和西柚顶开，两者间距恒为 6px；
+ *   2. 外链导入恢复为「按钮本体隐藏 + 收纳菜单里一条自定义菜单行代理触发」——
+ *      实测该 fork 的外链按钮是带输入框和头像的组件，直接放进菜单会渲染成
+ *      一个空框，因此按钮本体放回隐藏宿主；
+ *   3. 角色名 h2 的 overflow 改为 visible（style.css）+ 自愈时归零 h2 的
+ *      inline 边距——修复「厉」字顶横被裁掉一截、名字离猫过远的问题。
  */
 
 import {
@@ -501,67 +511,47 @@ function ensureHeaderStructure() {
     const externalBtn = document.getElementById('external_import_button');
     const menuBtn = document.getElementById('card-feed-menu-btn');
 
-    // 顺序放回顶栏：猫 → 角色名 → 羊驼 → 西柚
+    // v2.16.5 左右布局：左侧 = 猫 + 角色名（正常流）；右侧 = 羊驼 + 西柚，
+    // 放进我们自己的绝对定位容器 #ccg-right-tools（锚在顶栏右上角、脱离 flex 流）——
+    // fork 在顶栏里塞任何占位元素都不可能再把羊驼和西柚顶开。
+    let tools = document.getElementById('ccg-right-tools');
+    if (!tools) {
+        tools = document.createElement('div');
+        tools.id = 'ccg-right-tools';
+        tabs.appendChild(tools);
+    } else if (tools.parentElement !== tabs) {
+        tabs.appendChild(tools);
+    }
+    if (getComputedStyle(tabs).position === 'static') {
+        forceInline(tabs, { position: 'relative' });
+    }
+
+    // 顺序放回顶栏左侧：猫 → 角色名
     if (listBtn && listBtn.parentElement !== tabs) tabs.prepend(listBtn);
     if (selectedCh && selectedCh.parentElement !== tabs) {
         if (listBtn && listBtn.parentElement === tabs) listBtn.after(selectedCh);
         else tabs.prepend(selectedCh);
     }
-    if (importBtn && importBtn.parentElement !== tabs) {
-        if (selectedCh && selectedCh.parentElement === tabs) selectedCh.after(importBtn);
-        else tabs.append(importBtn);
-    }
-    if (menuBtn && menuBtn.parentElement !== tabs) {
-        if (importBtn && importBtn.parentElement === tabs) importBtn.after(menuBtn);
-        else tabs.append(menuBtn);
-    }
+    // 羊驼 + 西柚 放进右侧容器
+    if (importBtn && importBtn.parentElement !== tools) tools.append(importBtn);
+    if (menuBtn && menuBtn.parentElement !== tools) tools.append(menuBtn);
 
-    // v2.16.3/v2.16.4：外链导入按钮本体直接挪进“收纳（···）”菜单当第一行
-    // （真实按钮、真实可点，不再用 display:none 藏——菜单收起时它自然不显示，
-    // 菜单展开时它就以菜单行样式出现）。fork 若把它挪回顶栏，这里再挪回菜单；
-    // 菜单尚未创建时（首次加载早期）先放进页面底部的隐藏宿主，避免顶开顶栏。
+    // 外链导入按钮本体永久隐藏（放进页面底部的隐藏宿主）——这个 fork 的
+    // 外链按钮是一个带输入框和头像的完整组件，直接显示会渲染成一个空框；
+    // 收纳菜单里另有一条“外链导入”自定义菜单行代理触发它（见 buildHeader）。
     if (externalBtn) {
-        const menu = document.getElementById('card-feed-menu');
-        if (menu) {
-            if (externalBtn.parentElement !== menu) menu.prepend(externalBtn);
-            externalBtn.classList.add('card-feed-menu-row');
-            if (externalBtn.style.getPropertyValue('display')) {
-                externalBtn.style.removeProperty('display');
-            }
-            if (getComputedStyle(externalBtn).display === 'none') {
-                forceInline(externalBtn, { display: 'flex' });
-            }
-        } else {
-            let host = document.getElementById('ccg-external-host');
-            if (!host) {
-                host = document.createElement('div');
-                host.id = 'ccg-external-host';
-                host.setAttribute('aria-hidden', 'true');
-                host.style.setProperty('display', 'none', 'important');
-                host.style.setProperty('position', 'absolute', 'important');
-                document.body.appendChild(host);
-            }
-            if (externalBtn.parentElement !== host) host.appendChild(externalBtn);
-            if (getComputedStyle(externalBtn).display !== 'none') {
-                forceInline(externalBtn, { display: 'none' });
-            }
+        let host = document.getElementById('ccg-external-host');
+        if (!host) {
+            host = document.createElement('div');
+            host.id = 'ccg-external-host';
+            host.setAttribute('aria-hidden', 'true');
+            host.style.setProperty('display', 'none', 'important');
+            host.style.setProperty('position', 'absolute', 'important');
+            document.body.appendChild(host);
         }
-    }
-
-    // 隐藏顶栏里“羊驼与西柚之间”的任何未知占位元素（fork 注入的隐形按钮 / 间隔符），
-    // 保证羊驼和西柚永远相邻（中间只剩顶栏自带的 6px gap）。
-    const KNOWN_IDS = [
-        'rm_button_characters', 'rm_button_selected_ch', 'character_import_button',
-        'external_import_button', 'card-feed-menu-btn', 'card-feed-menu', 'result_info',
-    ];
-    let inBetween = false;
-    for (const child of Array.from(tabs.children)) {
-        if (child === importBtn) { inBetween = true; continue; }
-        if (child === menuBtn) { inBetween = false; continue; }
-        if (inBetween && !KNOWN_IDS.includes(child.id || '')) {
-            if (getComputedStyle(child).display !== 'none') {
-                forceInline(child, { display: 'none' });
-            }
+        if (externalBtn.parentElement !== host) host.appendChild(externalBtn);
+        if (getComputedStyle(externalBtn).display !== 'none') {
+            forceInline(externalBtn, { display: 'none' });
         }
     }
 
@@ -593,6 +583,23 @@ function ensureHeaderStructure() {
             }
             if (m.flexGrow !== '0' || m.flexShrink !== '0') {
                 forceInline(el, { flex: '0 0 auto' });
+            }
+        }
+    }
+    // v2.16.5：角色名 h2 的 inline 边距也归零——部分 fork 会给 h2 塞 inline
+    // padding-left，把角色名推得离猫很远；同时 h2 的 overflow 已改为 visible
+    // （style.css），角色名任何笔画都不会再被裁掉（如“厉”字顶横）。
+    if (selectedCh) {
+        const h2 = selectedCh.querySelector('h2');
+        if (h2) {
+            const hm = getComputedStyle(h2);
+            if (hm.marginTop !== '0px' || hm.marginRight !== '0px' ||
+                hm.marginBottom !== '0px' || hm.marginLeft !== '0px') {
+                forceInline(h2, { margin: '0' });
+            }
+            if (hm.paddingTop !== '0px' || hm.paddingRight !== '0px' ||
+                hm.paddingBottom !== '0px' || hm.paddingLeft !== '0px') {
+                forceInline(h2, { padding: '0' });
             }
         }
     }
@@ -632,9 +639,8 @@ function buildHeader() {
         forceInline(topSwap, { display: 'none' });
     }
 
-    // 1.5) 外链导入按钮本体直接放进“收纳（···）”菜单当第一行（v2.16.4），
-    //       不再隐藏——菜单收起时自然不可见，展开时按菜单行样式真实可点。
-    //       位置与样式由 ensureHeaderStructure + style.css 负责。
+    // 1.5) v2.16.5：外链导入按钮本体保持隐藏（fork 的该按钮是带输入框/头像的组件，
+    //       直接显示会渲染成空框）；收纳菜单里另有一条自定义“外链导入”行代理触发它。
 
     // 2) 搜索框：放在按钮栏下方，按角色名 / 标签搜索
     if (!$('#card-feed-search').length) {
@@ -688,6 +694,9 @@ function buildHeader() {
 
         // 收纳项：点按直接触发对应原生按钮（按钮保持原位，只隐藏，不移动 → 不跳页）
         const menuItems = [
+            // 外链导入：自定义菜单行代理触发（这个 fork 的原生外链按钮是个带输入框
+            // 和头像的组件，直接放进菜单会渲染成一个空框，所以按钮本体保持隐藏）
+            { icon: 'fa-solid fa-link', label: '外链导入', run: () => $('#external_import_button').trigger('click') },
             { icon: 'fa-solid fa-user-plus', label: '新建角色', run: () => $('#rm_button_create').trigger('click') },
             { icon: 'fa-solid fa-users-gear', label: '新建群聊', run: () => $('#rm_button_group_chats').trigger('click') },
             { icon: 'fa-solid fa-star', label: '收藏', run: () => $('#rm_characters_block .rm_tag_filter .filterByFavorites').trigger('click') },
@@ -717,24 +726,15 @@ function buildHeader() {
             menu.append(row);
         }
 
-        // v2.16.4：外链导入按钮本体直接放进菜单当第一行（真实按钮、真实可点），
-        // 不再用隐藏按钮 + 菜单代理点击。菜单收起时它自然不可见，展开即显示；
-        // 样式由 style.css 的 #card-feed-menu #external_import_button 规则负责。
-        const extBtnEl = document.getElementById('external_import_button');
-        if (extBtnEl) {
-            extBtnEl.classList.add('card-feed-menu-row');
-            extBtnEl.title = '外链导入';
-            menu.prepend(extBtnEl);
-            // 点完原生逻辑后收起菜单（按钮位于菜单内，不会被文档级关闭监听误关）
-            extBtnEl.addEventListener('click', () => {
-                menu.removeClass('open');
-            });
+        // v2.16.5 左右布局：“更多”按钮放进右侧工具容器 #ccg-right-tools（与羊驼并列），
+        // 下拉菜单仍留在顶栏正常流里（flex 0 0 100%，展开时独占一行、紧贴顶栏下方）。
+        const tools = document.getElementById('ccg-right-tools');
+        if (tools) {
+            tools.append(btn[0]);
+            tools.after(menu[0]);
+        } else {
+            $('#character_import_button').after(btn, menu);
         }
-
-        // “更多”放在“羊驼导入”旁边，菜单紧跟其后（展开时紧贴顶部按钮行下方）；
-        // 图标大小与位置由 style.css 决定（高度 = 角色名字号，顶边/底边与角色名重合）。
-        // 注意：外链导入按钮已移进菜单（v2.16.4），这里挂在羊驼按钮后面。
-        $('#character_import_button').after(btn, menu);
 
         // 只隐藏要收纳的原生按钮（保持原位，功能仍可用）；导入/外链/···已移到顶部行，
         // 按钮栏里没剩可见内容，整栏隐藏，搜索框接管其位置
