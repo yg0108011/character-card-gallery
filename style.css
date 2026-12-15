@@ -16,6 +16,13 @@
      2. 外链导入按钮改为 CSS 永久隐藏（它已并入收纳菜单）——部分 fork 会把它重新显示成
         一个占位空按钮，顶开羊驼与西柚之间的距离；
      3. 顶栏行 margin-top 0 → 20px，整行往下挪，不再紧贴面板顶部。
+   v2.16.3（修复羊驼与西柚间距仍然过大）：
+     1. 外链导入按钮已由 index.js 彻底移出顶栏 flex 行（放入隐藏宿主 #ccg-external-host），
+        它不再参与顶栏布局；这里保留 display:none 规则作为双保险；
+     2. 猫/羊驼/西柚按钮统一 flex: 0 0 auto——fork 即使给按钮加 flex:1，
+        按钮也不会被拉伸去占满剩余空间、把西柚顶开；
+     3. 角色名按钮只保留 h2（fork 塞进去的其它元素一律隐藏，防止把按钮撑宽）；
+        “更多”按钮同理只保留西柚图标。
    ================================================================== */
 
 /* ---------- 只隐藏分页条 ---------- */
@@ -74,6 +81,13 @@
     outline: none !important;
     background: transparent !important;
 }
+/* v2.16.3：角色名按钮里只保留 h2——fork 塞进来的元素一律隐藏，
+   防止隐形内容把按钮撑宽、顶开羊驼 */
+#rm_button_selected_ch > *:not(h2),
+#right-nav-panel #rm_button_selected_ch > *:not(h2),
+#right-nav-panel-tabs #rm_button_selected_ch > *:not(h2) {
+    display: none !important;
+}
 
 /* 详情页备注模式（index.js 加 .ccg-as-note）：
    同一按钮、同一行高、顶边锚定 → 备注第一行与列表页角色名位置相同；
@@ -112,6 +126,7 @@
     display: inline-flex !important;
     align-items: flex-start !important;
     justify-content: flex-start !important;
+    flex: 0 0 auto !important;
     line-height: 0 !important;
     background: transparent !important;
     border: none !important;
@@ -150,11 +165,23 @@
 
 /* 外链导入按钮：已并入“收纳（···）”菜单，按钮本体永久隐藏。
    部分 fork 会把它重新显示成一个占位空按钮，顶开羊驼与西柚之间的距离——
-   这里用 CSS 直接隐藏（与 index.js 的 inline 隐藏互为双保险）。 */
+   这里用 CSS 直接隐藏（与 index.js 的 inline 隐藏互为双保险）。
+   v2.16.3：按钮本体已由 index.js 移出顶栏、放进隐藏宿主 #ccg-external-host，
+   它不再参与顶栏布局，fork 再改 display 也不会顶开羊驼和西柚。 */
 #external_import_button,
 #right-nav-panel #external_import_button,
 #right-nav-panel-tabs #external_import_button {
     display: none !important;
+}
+/* 外链导入按钮的隐藏宿主：不可见、不参与布局（index.js 创建的兜底样式） */
+#ccg-external-host {
+    display: none !important;
+    position: absolute !important;
+    left: -9999px !important;
+    top: -9999px !important;
+    width: 0 !important;
+    height: 0 !important;
+    overflow: hidden !important;
 }
 
 /* 导入角色卡按钮：图标为羊驼（index.js 注入 .ccg-import-icon），旧图标/文字隐藏。
@@ -167,6 +194,7 @@
     display: inline-flex !important;
     align-items: flex-start !important;
     justify-content: flex-start !important;
+    flex: 0 0 auto !important;
     line-height: 0 !important;
     background: transparent !important;
     border: none !important;
@@ -254,6 +282,7 @@
     display: inline-flex !important;
     align-items: flex-start !important;
     justify-content: flex-start !important;
+    flex: 0 0 auto !important;
     width: calc(var(--mainFontSize) * 1.15 * 1.1909) !important;
     height: calc(var(--mainFontSize) * 1.15) !important;
     padding: 0 !important;
@@ -266,6 +295,10 @@
     font-size: 0 !important;
     line-height: 0 !important;
     box-sizing: border-box !important;
+}
+/* v2.16.3：“更多”按钮里只保留西柚图标，fork 塞进来的其它元素一律隐藏 */
+#card-feed-menu-btn > *:not(.ccg-menu-icon) {
+    display: none !important;
 }
 #card-feed-menu-btn .ccg-menu-icon {
     position: absolute !important;

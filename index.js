@@ -286,6 +286,16 @@
  *   3. 顶栏行 margin-top 20px，整行往下挪；
  *   4. 新增顶栏 MutationObserver（事件驱动、防抖 50ms，非定时任务）：fork 异步重绘
  *      头部时自动补结构 + 隐藏外链按钮，保证猫/羊驼/西柚始终紧贴角色名。
+ *
+ * v2.16.3（修复羊驼与西柚间距仍然过大——fork 用 inline style 重新显示了外链按钮）：
+ *   1. 外链导入按钮彻底移出顶栏 flex 行，放进页面底部的隐藏宿主 #ccg-external-host
+ *      （元素保留在 DOM 中，收纳菜单的“外链导入”仍能触发它）——它不再参与顶栏布局，
+ *      fork 再怎么改它的 display 也顶不开羊驼和西柚；
+ *   2. 隐藏顶栏里“羊驼与西柚之间”的任何未知占位元素（fork 注入的隐形按钮/间隔符）；
+ *   3. 自愈时把猫/角色名/羊驼/西柚四个按钮上 fork 强加的 margin/padding 归零，
+ *      并把三个图标按钮的宽度强制收敛到图标自身宽度（禁止 fork 撑宽 / flex 拉伸）；
+ *   4. 顶栏监听器增加 style/class 属性变化监听（fork 只改样式不挪 DOM 也会触发自愈）；
+ *   5. “更多”按钮改为挂在羊驼按钮后面（外链按钮已移出顶栏）。
  */
 
 import {
@@ -469,7 +479,7 @@ function disableNativeGrid() {
     }
 }
 
-/* v2.16.1：结构自愈——只把头部按钮放回顶栏、补齐图标（纯 DOM 结构操作，
+/* 结构自愈——只把头部按钮放回顶栏、补齐图标（纯 DOM 结构操作，
    不做任何测量 / transform 位移 / 定时任务）。部分 fork 会在切页或异步重绘时
    把按钮挪回自己的容器、清掉注入的图标；在页面切换事件里重新放回即可，
    图标大小与位置完全由 style.css 决定（按钮被 fork 挪出顶栏时样式也照样生效）。 */
@@ -482,27 +492,92 @@ function ensureHeaderStructure() {
     const externalBtn = document.getElementById('external_import_button');
     const menuBtn = document.getElementById('card-feed-menu-btn');
 
+    // 顺序放回顶栏：猫 → 角色名 → 羊驼 → 西柚
     if (listBtn && listBtn.parentElement !== tabs) tabs.prepend(listBtn);
     if (selectedCh && selectedCh.parentElement !== tabs) {
         if (listBtn && listBtn.parentElement === tabs) listBtn.after(selectedCh);
         else tabs.prepend(selectedCh);
     }
-    let anchor = null;
-    if (selectedCh && selectedCh.parentElement === tabs) anchor = selectedCh;
-    else if (listBtn && listBtn.parentElement === tabs) anchor = listBtn;
-    for (const el of [importBtn, externalBtn]) {
-        if (!el) continue;
-        if (el.parentElement !== tabs && anchor) anchor.after(el);
-        if (el.parentElement === tabs) anchor = el;
+    if (importBtn && importBtn.parentElement !== tabs) {
+        if (selectedCh && selectedCh.parentElement === tabs) selectedCh.after(importBtn);
+        else tabs.append(importBtn);
     }
     if (menuBtn && menuBtn.parentElement !== tabs) {
-        if (externalBtn && externalBtn.parentElement === tabs) externalBtn.after(menuBtn);
-        else if (importBtn && importBtn.parentElement === tabs) importBtn.after(menuBtn);
+        if (importBtn && importBtn.parentElement === tabs) importBtn.after(menuBtn);
         else tabs.append(menuBtn);
     }
-    // 外链导入已并入收纳菜单，按钮本体必须隐藏：
-    // 部分 fork 会把它重新显示成占位空按钮，顶开羊驼与西柚之间的距离（每次自愈都补一次）
-    if (externalBtn) forceInline(externalBtn, { display: 'none' });
+
+    // v2.16.3：外链导入按钮彻底移出顶栏 flex 行，放进页面底部的隐藏宿主里
+    // （元素保留在 DOM 中，收纳菜单里的“外链导入”仍能正常触发它）。
+    // 部分 fork 会在异步重绘时用 inline style 把它重新显示出来——v2.16.2 只靠
+    // display:none 对抗，fork 一旦改 style 重新显示（不触发结构变化监听），
+    // 空按钮又回到顶栏里顶开羊驼和西柚。现在它根本不在顶栏行内，
+    // 无论 fork 怎么改它的 display，都不可能再撑出间距。
+    if (externalBtn) {
+        let host = document.getElementById('ccg-external-host');
+        if (!host) {
+            host = document.createElement('div');
+            host.id = 'ccg-external-host';
+            host.setAttribute('aria-hidden', 'true');
+            host.style.setProperty('display', 'none', 'important');
+            host.style.setProperty('position', 'absolute', 'important');
+            document.body.appendChild(host);
+        }
+        if (externalBtn.parentElement !== host) host.appendChild(externalBtn);
+        if (getComputedStyle(externalBtn).display !== 'none') {
+            forceInline(externalBtn, { display: 'none' });
+        }
+    }
+
+    // 隐藏顶栏里“羊驼与西柚之间”的任何未知占位元素（fork 注入的隐形按钮 / 间隔符），
+    // 保证羊驼和西柚永远相邻（中间只剩顶栏自带的 6px gap）。
+    const KNOWN_IDS = [
+        'rm_button_characters', 'rm_button_selected_ch', 'character_import_button',
+        'external_import_button', 'card-feed-menu-btn', 'card-feed-menu', 'result_info',
+    ];
+    let inBetween = false;
+    for (const child of Array.from(tabs.children)) {
+        if (child === importBtn) { inBetween = true; continue; }
+        if (child === menuBtn) { inBetween = false; continue; }
+        if (inBetween && !KNOWN_IDS.includes(child.id || '')) {
+            if (getComputedStyle(child).display !== 'none') {
+                forceInline(child, { display: 'none' });
+            }
+        }
+    }
+
+    // fork 若用 inline style 给我们的按钮加 margin / padding，这里归零；
+    // 图标按钮的宽度强制收敛到图标自身宽度（fork 把按钮撑宽时，多出的
+    // 空白会顶开西柚），并禁止 flex 拉伸。
+    // 只写实际变化的值，避免自己触发监听造成循环；
+    // 按钮被隐藏时（详情页）跳过——隐藏元素的宽度无法解析，写了会把
+    // “宽度=图标宽”这条正确规则覆盖成 auto。
+    for (const el of [listBtn, selectedCh, importBtn, menuBtn]) {
+        if (!el) continue;
+        const m = getComputedStyle(el);
+        if (m.display === 'none') continue;
+        if (m.marginTop !== '0px' || m.marginRight !== '0px' ||
+            m.marginBottom !== '0px' || m.marginLeft !== '0px') {
+            forceInline(el, { margin: '0' });
+        }
+        if (m.paddingTop !== '0px' || m.paddingRight !== '0px' ||
+            m.paddingBottom !== '0px' || m.paddingLeft !== '0px') {
+            forceInline(el, { padding: '0' });
+        }
+        const icon = el.querySelector('.ccg-cat-icon, .ccg-import-icon, .ccg-menu-icon');
+        if (icon) {
+            const iconW = parseFloat(getComputedStyle(icon).width);
+            const btnW = parseFloat(m.width);
+            if (Number.isFinite(iconW) && iconW > 0 &&
+                (!Number.isFinite(btnW) || Math.abs(btnW - iconW) > 0.5)) {
+                forceInline(el, { width: iconW + 'px' });
+            }
+            if (m.flexGrow !== '0' || m.flexShrink !== '0') {
+                forceInline(el, { flex: '0 0 auto' });
+            }
+        }
+    }
+
     if (listBtn) ensureCatIcon(listBtn);
     if (importBtn) ensureImportIcon(importBtn);
 }
@@ -626,9 +701,10 @@ function buildHeader() {
             menu.append(row);
         }
 
-        // “更多”放在“外链导入”旁边，菜单紧跟其后（展开时紧贴顶部按钮行下方）；
-        // 图标大小与位置由 style.css 决定（高度 = 角色名字号，顶边/底边与角色名重合）
-        $('#external_import_button').after(btn, menu);
+        // “更多”放在“羊驼导入”旁边，菜单紧跟其后（展开时紧贴顶部按钮行下方）；
+        // 图标大小与位置由 style.css 决定（高度 = 角色名字号，顶边/底边与角色名重合）。
+        // 注意：外链导入按钮已被移出顶栏（v2.16.3），这里必须挂在羊驼按钮后面。
+        $('#character_import_button').after(btn, menu);
 
         // 只隐藏要收纳的原生按钮（保持原位，功能仍可用）；导入/外链/···已移到顶部行，
         // 按钮栏里没剩可见内容，整栏隐藏，搜索框接管其位置
@@ -1328,7 +1404,8 @@ jQuery(() => {
 
     // 7.5) 顶栏结构监听（事件驱动、防抖 50ms，非定时任务）：
     //      部分 fork 会异步重绘头部，把按钮挪回自己的容器、重新显示外链导入按钮——
-    //      顶栏一变就做一次结构自愈（移动/隐藏是幂等操作，不会引起死循环或跳动）。
+    //      顶栏结构一变就做一次结构自愈（移动/隐藏是幂等操作，不会引起死循环或跳动）。
+    //      v2.16.3：同时监听 style/class 属性变化——fork 只改样式不挪 DOM 时也能自愈。
     safe('顶栏结构监听', () => {
         const tabs = document.getElementById('right-nav-panel-tabs');
         if (tabs) {
@@ -1337,7 +1414,12 @@ jQuery(() => {
                 clearTimeout(timer);
                 timer = setTimeout(() => ensureHeaderStructure(), 50);
             });
-            observer.observe(tabs, { childList: true, subtree: true });
+            observer.observe(tabs, {
+                childList: true,
+                subtree: true,
+                attributes: true,
+                attributeFilter: ['style', 'class'],
+            });
         }
     });
 
