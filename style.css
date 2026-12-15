@@ -6,6 +6,8 @@
    v2.13.0：收藏小猫按钮去掉圆底/底色，只保留小猫图标。
    v2.13.1：详情页三条横线图标与列表页对齐；详情页备注完整展示（样式由 index.js 控制）。
    v2.14.0：三条横线、导入、外链导入、收纳按钮与角色名垂直居中（列表/详情页同步）。
+   v2.14.1：三条横线改顶锚定，详情页行顶补齐偏移（两页零位移）；导入/外链图标底部
+            与角色名文字底部对齐；收纳省略号保持居中。
    ================================================================== */
 
 /* ---------- 只隐藏分页条 ---------- */
@@ -54,7 +56,8 @@
 }
 
 /* 三条横线（角色列表图标）：只保留图标、去掉边框底色，和“厉承修”同一行时字号对齐。
-   与角色名（详情页为备注）垂直居中对齐，角色列表页和角色详情页位置一致。 */
+   顶锚定（flex-start、margin-top 0）：与角色名/备注第一行同一几何位置，不随行高居中，
+   角色列表页和角色详情页位置完全一致、切换零位移。 */
 #right-nav-panel-tabs #rm_button_characters {
     background: transparent !important;
     border: none !important;
@@ -65,13 +68,19 @@
     aspect-ratio: auto !important;
     padding: 2px 4px !important;
     margin: 0 !important;
-    align-self: center !important;
+    align-self: flex-start !important;
     color: var(--SmartThemeBodyColor) !important;
     font-size: calc(var(--mainFontSize) * 1.15) !important;
 }
 
-/* 顶部同一行里的 导入 / 外链导入：只保留图标，去掉底色和边框，
-   与角色名垂直居中对齐 */
+/* 角色详情（编辑器）页：行顶补上与列表页相同的偏移（实测 8px），
+   保证三条横线与备注第一行的位置和列表页完全一致 */
+#right-nav-panel[data-menu-type="character_edit"] #right-nav-panel-tabs {
+    margin-top: 8px !important;
+}
+
+/* 顶部同一行里的 导入 / 外链导入：只保留图标，去掉底色和边框；
+   在行内垂直居中的基准上再按实测下移，让图标最下方与角色名文字最下方对齐 */
 #right-nav-panel-tabs #character_import_button,
 #right-nav-panel-tabs #external_import_button {
     background: transparent !important;
@@ -84,7 +93,14 @@
     padding: 2px 4px !important;
     margin: 0 !important;
     align-self: center !important;
+    position: relative !important;
     color: var(--SmartThemeBodyColor) !important;
+}
+#right-nav-panel-tabs #character_import_button {
+    top: 1.5px !important;
+}
+#right-nav-panel-tabs #external_import_button {
+    top: 2px !important;
 }
 
 /* 搜索框（放在按钮栏下方，正常流） */

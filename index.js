@@ -130,6 +130,13 @@
  *      从新到旧）→ 最后按“最近打开”时间从新到旧；
  *   2. 三条横线、导入角色卡、外链导入、收纳（···）按钮改为与当前角色名垂直居中对齐
  *      （角色列表页与角色详情页同步生效，详情页以备注文字为基准）。
+ *
+ * v2.14.1：
+ *   1. 修复切到角色详情页时三条横线按钮上移：三条横线改为“顶锚定”（与角色名第一行
+ *      同一几何位置，不再随行高居中），详情页行顶补上与列表页相同的偏移，两页位置
+ *      完全一致、切换时零位移；
+ *   2. 导入角色卡 / 外链导入按钮图标底部与角色名文字底部对齐；
+ *   3. 收纳（···）按钮保持与角色名垂直居中。
  */
 
 import {
@@ -341,7 +348,7 @@ function buildHeader() {
     }
 
     // 1.5) 把 导入角色卡 / 外链导入 也移到顶部那一行，紧跟在“厉承修”后面（搜索框上面），
-    //      并强制与角色名垂直居中对齐（与三条横线同一规则）
+    //      在“行内垂直居中”的基准上再按实测下移：图标最下方与角色名文字最下方对齐
     const importBtn = document.getElementById('character_import_button');
     const externalBtn = document.getElementById('external_import_button');
     if (tabs && selectedCh) {
@@ -350,10 +357,13 @@ function buildHeader() {
             if (el && el.parentElement !== tabs) {
                 anchor.after(el);
             }
-            if (el) {
-                forceInline(el, { alignSelf: 'center', marginTop: '0' });
-                anchor = el;
-            }
+            if (el) anchor = el;
+        }
+        if (importBtn) {
+            forceInline(importBtn, { alignSelf: 'center', marginTop: '0', position: 'relative', top: '1.5px' });
+        }
+        if (externalBtn) {
+            forceInline(externalBtn, { alignSelf: 'center', marginTop: '0', position: 'relative', top: '2px' });
         }
     }
 
@@ -615,8 +625,10 @@ function scrollToCard(chid) {
 
 /* 顶部“当前角色名”按钮（#rm_button_selected_ch 里的 h2）：
    列表页显示角色名（单行省略），角色详情（编辑器）显示角色备注（完整展示、可换行）；
-   没有备注时整个按钮隐藏。列表/详情两页统一：三条横线、导入、外链导入、收纳按钮
-   与角色名（详情页为备注）垂直居中对齐。 */
+   没有备注时整个按钮隐藏。列表/详情两页统一：
+   - 角色名/备注与三条横线都“顶锚定”（align-self: flex-start），第一行永远在同一位置，
+     不随行高居中——备注多行时三条横线也绝不位移；
+   - 导入/外链图标底部与角色名文字底部对齐，收纳（···）保持行内垂直居中。 */
 function setSelectedChLabel(text, wrap) {
     const btn = document.getElementById('rm_button_selected_ch');
     const h2 = btn && btn.querySelector('h2');
@@ -629,7 +641,7 @@ function setSelectedChLabel(text, wrap) {
         // “当前角色名按钮”的跳转逻辑，与列表页头部互相覆盖导致闪烁。
         forceInline(btn, {
             maxWidth: '100%',
-            alignSelf: 'center',
+            alignSelf: 'flex-start',
             pointerEvents: 'none',
         });
         forceInline(h2, {
@@ -644,7 +656,7 @@ function setSelectedChLabel(text, wrap) {
         // 列表页角色名：保持可点击（进入编辑器），单行省略，给右侧按钮留出空间
         forceInline(btn, {
             maxWidth: '50%',
-            alignSelf: 'center',
+            alignSelf: 'flex-start',
             pointerEvents: 'auto',
         });
         forceInline(h2, {
@@ -655,8 +667,9 @@ function setSelectedChLabel(text, wrap) {
             maxWidth: '100%',
         });
     }
-    // 三条横线与角色名/备注垂直居中对齐（列表页与详情页同一规则）
-    if (listBtn) forceInline(listBtn, { alignSelf: 'center', marginTop: '0' });
+    // 三条横线顶锚定：与角色名/备注第一行同一几何位置（列表页与详情页一致，
+    // 详情页行顶偏移由 style.css 的 [data-menu-type="character_edit"] 规则补齐）
+    if (listBtn) forceInline(listBtn, { alignSelf: 'flex-start', marginTop: '0' });
 }
 
 /* 顶部 导入角色卡 / 外链导入 / 收纳（···）按钮：列表页显示，详情（编辑器）页隐藏 */
