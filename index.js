@@ -168,6 +168,11 @@
  *   1. 小猫再放大：≈1.25 × 角色名字号；
  *   2. 外链导入并入“收纳（···）”菜单：顶行不再显示外链导入按钮，
  *      菜单第一项即“外链导入”（按钮本体隐藏、功能保留，点菜单代触发）。
+ *
+ * v2.14.7：
+ *   1. 小猫改为与角色名文字上下对齐：猫盒顶边 = 名字文字顶边、底边 = 名字文字底边
+ *      （用 Range.getClientRects() 量取名字的真实字形框，猫盒为正方形、高度 = 名字高度）；
+ *      详情页仍复用列表页基准，两页零位移。
  */
 
 import {
@@ -734,8 +739,9 @@ function ensureCatIcon(listBtn) {
     if (svg) svg.setAttribute('stroke-width', '2.2');
 }
 
-/* 小猫大小跟随角色名字号：量取角色名按钮的实算字号，猫盒 ≈ 1.25 × 字号，
-   让小猫比角色名文字更醒目（不再跟 --mainFontSize 走，避免过大）。 */
+/* 小猫初始兜底大小：跟随角色名字号（≈1.25 × 字号）；
+   实际大小与位置随后由 alignHeaderControls 按角色名文字框精确设定
+   （顶边=名字顶边、底边=名字底边）。 */
 function sizeCatIcon(listBtn) {
     ensureCatIcon(listBtn);
     const cat = listBtn.querySelector('.ccg-cat-icon');
@@ -755,13 +761,15 @@ function sizeCatIcon(listBtn) {
 }
 
 /* 运行时自校准对齐（替代写死偏移）：
-   - 列表页：小猫图标中心与角色名中心重合，记录基准（名字中心/顶边）；
-   - 详情页：小猫图标保持列表页基准位置（两页零位移），备注第一行与角色名同位置。
+   - 列表页：小猫图标顶边 = 角色名文字顶边、底边 = 角色名文字底边（猫盒为正方形，
+     高度 = 名字高度），记录基准；
+   - 详情页：小猫图标保持列表页基准的位置与大小（两页零位移），备注第一行与角色名同位置。
    幂等设计：量位置时先排除已加的 transform（量完立刻还原，不产生闪烁），
    算出偏移与上一次一致（≤0.25px）就不重复写样式——定时自校准不会引起跳动。 */
-let headerAlignRef = null; // { nameCenterY, nameTopY } 相对视口，px
+let headerAlignRef = null; // { nameTopY, nameBottomY, nameCenterY } 相对视口，px
 let currentHeaderMode = 'list';
 let lastCatDy = null;
+let lastCatH = null;
 let lastNoteDy = null;
 
 /* 量取元素不含 transform 的基础位置（暂存并清掉 transform，量完立即还原，
@@ -779,44 +787,100 @@ function baseRect(el) {
     return r;
 }
 
+/* 角色名文字的真实字形框：优先用 Range.getClientRects() 取 h2 文本的紧贴字形框
+   （比 h2 行盒更贴近“冼兆庭”三个字本身的上下边），失败则退回 h2 行盒。 */
+function nameBoxRect(btn) {
+    const h2 = btn && btn.querySelector('h2');
+    const el = h2 || btn;
+    if (!el) return null;
+    let r = null;
+    if (h2 && typeof Range === 'function' && h2.textContent) {
+        try {
+            const range = document.createRange();
+            range.selectNodeContents(h2);
+            const rects = range.getClientRects();
+            for (let i = 0; i < rects.length; i++) {
+                const rr = rects[i];
+                if (!rr.width || !rr.height) continue;
+                if (!r) { r = { top: rr.top, bottom: rr.bottom }; }
+                else {
+                    if (rr.top < r.top) r.top = rr.top;
+                    if (rr.bottom > r.bottom) r.bottom = rr.bottom;
+                }
+            }
+        } catch (e) { r = null; }
+    }
+    if (!r) {
+        const er = el.getBoundingClientRect();
+        if (er.width && er.height) r = { top: er.top, bottom: er.bottom };
+    }
+    return r;
+}
+
+/* 按名字框对齐猫盒：大小 = 名字高度（正方形），顶边 = 名字顶边。
+   测量时先清掉按钮自身的 transform、量完立即还原，保证幂等（不会震荡）。 */
+function applyCatAlign(listBtn, cat, ref) {
+    if (!ref) return;
+    const nameH = ref.nameBottomY - ref.nameTopY;
+    if (nameH >= 8) {
+        const px = Math.max(12, Math.round(nameH * 10) / 10).toFixed(1);
+        if (lastCatH === null || Math.abs(parseFloat(px) - lastCatH) > 0.5) {
+            forceInline(cat, { width: px + 'px', height: px + 'px' });
+            lastCatH = parseFloat(px);
+        }
+    }
+    const prev = listBtn.style.getPropertyValue('transform');
+    const prevPrio = listBtn.style.getPropertyPriority('transform');
+    listBtn.style.setProperty('transform', 'none');
+    const cbr = cat.getBoundingClientRect();
+    if (prev) listBtn.style.setProperty('transform', prev, prevPrio);
+    else listBtn.style.removeProperty('transform');
+    if (!cbr.width || !cbr.height) return;
+    const dy = ref.nameTopY - cbr.top;
+    if (lastCatDy === null || Math.abs(dy - lastCatDy) > 0.25) {
+        forceInline(listBtn, { transform: 'translateY(' + dy.toFixed(2) + 'px)' });
+        lastCatDy = dy;
+    }
+}
+
 function alignHeaderControls(wrap) {
     const listBtn = document.getElementById('rm_button_characters');
     const btn = document.getElementById('rm_button_selected_ch');
     if (!listBtn) return;
     ensureCatIcon(listBtn);
     sizeCatIcon(listBtn);
-    const cr = baseRect(listBtn);
-    if (!cr.width || !cr.height) return;
-    const catBaseCenterY = cr.top + cr.height / 2;
+    const cat = listBtn.querySelector('.ccg-cat-icon');
+    if (!cat) return;
 
     if (!wrap) {
-        // 列表页：以当前可见角色名为基准（先清掉详情页遗留的位移，再量真实位置）
+        // 列表页：以当前可见角色名的文字框为基准（先清掉详情页遗留的位移，再量真实位置）
         if (btn) forceInline(btn, { transform: 'none' });
         if (btn && btn.style.display !== 'none') {
-            const nr = btn.getBoundingClientRect();
-            if (nr.width && nr.height) {
-                headerAlignRef = { nameCenterY: nr.top + nr.height / 2, nameTopY: nr.top };
+            const nr = nameBoxRect(btn);
+            if (nr && nr.bottom - nr.top > 0) {
+                headerAlignRef = {
+                    nameTopY: nr.top,
+                    nameBottomY: nr.bottom,
+                    nameCenterY: nr.top + (nr.bottom - nr.top) / 2,
+                };
             }
         }
-        if (headerAlignRef) {
-            const dy = headerAlignRef.nameCenterY - catBaseCenterY;
-            if (lastCatDy === null || Math.abs(dy - lastCatDy) > 0.25) {
-                forceInline(listBtn, { transform: 'translateY(' + dy.toFixed(2) + 'px)' });
-                lastCatDy = dy;
-            }
-        }
+        applyCatAlign(listBtn, cat, headerAlignRef);
         return;
     }
 
-    // 详情页：优先复用列表页基准（两页小猫图标同一位置）；
-    // 若没有基准（未经过列表页），退化为与备注文字垂直居中
-    if (headerAlignRef) {
-        const dy = headerAlignRef.nameCenterY - catBaseCenterY;
-        if (lastCatDy === null || Math.abs(dy - lastCatDy) > 0.25) {
-            forceInline(listBtn, { transform: 'translateY(' + dy.toFixed(2) + 'px)' });
-            lastCatDy = dy;
+    // 详情页：优先复用列表页基准（两页小猫图标同一位置、同一大小）；
+    // 若没有基准（未经过列表页），退化为与备注文字框对齐
+    let ref = headerAlignRef;
+    if (!ref && btn && btn.style.display !== 'none') {
+        const nr = nameBoxRect(btn);
+        if (nr && nr.bottom - nr.top > 0) {
+            ref = { nameTopY: nr.top, nameBottomY: nr.bottom, nameCenterY: nr.top + (nr.bottom - nr.top) / 2 };
         }
-        if (btn && btn.style.display !== 'none') {
+    }
+    if (ref) {
+        applyCatAlign(listBtn, cat, ref);
+        if (headerAlignRef && btn && btn.style.display !== 'none') {
             const nr = baseRect(btn);
             if (nr.width && nr.height) {
                 const dyNote = headerAlignRef.nameTopY - nr.top;
@@ -824,15 +888,6 @@ function alignHeaderControls(wrap) {
                     forceInline(btn, { transform: 'translateY(' + dyNote.toFixed(2) + 'px)' });
                     lastNoteDy = dyNote;
                 }
-            }
-        }
-    } else if (btn && btn.style.display !== 'none') {
-        const nr = baseRect(btn);
-        if (nr.width && nr.height) {
-            const dy = (nr.top + nr.height / 2) - catBaseCenterY;
-            if (lastCatDy === null || Math.abs(dy - lastCatDy) > 0.25) {
-                forceInline(listBtn, { transform: 'translateY(' + dy.toFixed(2) + 'px)' });
-                lastCatDy = dy;
             }
         }
     }
