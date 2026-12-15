@@ -270,6 +270,14 @@
  *      → 图标顶边/底边与角色名顶边/底边完全重合；
  *   3. 两页共用同一条顶栏、全部顶边锚定 → 猫图标在角色页与角色详情页位置天然一致；
  *   4. 详情页备注与列表页角色名共用同一按钮、同一行高 → 备注与角色名上下位置相同。
+ *
+ * v2.16.1（修复部分 fork 下羊驼被撑大、两页切换头部位移）：
+ *   1. 删除详情页 8px margin-top 补偿（该 fork 两页顶栏天然同高，补偿反而错位）；
+ *   2. 三个图标改为自身定高 calc(var(--mainFontSize) * 1.15)、绝对定位锚在按钮左上角，
+ *      fork 把按钮撑高也不会放大图标（全部由 style.css 负责，JS 不参与）；
+ *   3. 角色名/备注按钮改 align-items:flex-start 顶边锚定，文字不再被 fork 的按钮高度居中下压；
+ *   4. 新增 ensureHeaderStructure() 结构自愈：只在页面切换事件里把按钮放回顶栏、
+ *      补齐图标（纯 DOM 结构操作，不做任何测量/位移/定时任务）。
  */
 
 import {
@@ -453,27 +461,56 @@ function disableNativeGrid() {
     }
 }
 
+/* v2.16.1：结构自愈——只把头部按钮放回顶栏、补齐图标（纯 DOM 结构操作，
+   不做任何测量 / transform 位移 / 定时任务）。部分 fork 会在切页或异步重绘时
+   把按钮挪回自己的容器、清掉注入的图标；在页面切换事件里重新放回即可，
+   图标大小与位置完全由 style.css 决定（按钮被 fork 挪出顶栏时样式也照样生效）。 */
+function ensureHeaderStructure() {
+    const tabs = document.getElementById('right-nav-panel-tabs');
+    if (!tabs) return;
+    const listBtn = document.getElementById('rm_button_characters');
+    const selectedCh = document.getElementById('rm_button_selected_ch');
+    const importBtn = document.getElementById('character_import_button');
+    const externalBtn = document.getElementById('external_import_button');
+    const menuBtn = document.getElementById('card-feed-menu-btn');
+
+    if (listBtn && listBtn.parentElement !== tabs) tabs.prepend(listBtn);
+    if (selectedCh && selectedCh.parentElement !== tabs) {
+        if (listBtn && listBtn.parentElement === tabs) listBtn.after(selectedCh);
+        else tabs.prepend(selectedCh);
+    }
+    let anchor = null;
+    if (selectedCh && selectedCh.parentElement === tabs) anchor = selectedCh;
+    else if (listBtn && listBtn.parentElement === tabs) anchor = listBtn;
+    for (const el of [importBtn, externalBtn]) {
+        if (!el) continue;
+        if (el.parentElement !== tabs && anchor) anchor.after(el);
+        if (el.parentElement === tabs) anchor = el;
+    }
+    if (menuBtn && menuBtn.parentElement !== tabs) {
+        if (externalBtn && externalBtn.parentElement === tabs) externalBtn.after(menuBtn);
+        else if (importBtn && importBtn.parentElement === tabs) importBtn.after(menuBtn);
+        else tabs.append(menuBtn);
+    }
+    if (listBtn) ensureCatIcon(listBtn);
+    if (importBtn) ensureImportIcon(importBtn);
+}
+
 /* 顶部：新增搜索框；只保留 导入角色卡 + 外链导入，其余按钮收进“更多”。
-   布局：林复（当前角色名）和 导入/外链 放在同一排，搜索框移到这排下面。 */
+   布局：当前角色名和 导入/外链 放在同一排，搜索框移到这排下面。 */
 function buildHeader() {
-    // 1) 让“三条横线”（角色列表图标）和“厉承修”（当前角色名）放在同一行：
-    //    都放进全局顶部 #right-nav-panel-tabs，这样无论角色列表还是角色编辑器都能看到、
-    //    都能点三条横线返回角色卡列表。
+    // 1) 结构自愈：猫按钮 + 角色名 + 导入/外链/更多 全部放进全局顶部
+    //    #right-nav-panel-tabs（角色列表/编辑器两页都能看到、都能点猫返回列表），
+    //    并补齐猫/羊驼图标；位置与大小由 style.css 负责，这里不做任何测量。
+    ensureHeaderStructure();
     const tabs = document.getElementById('right-nav-panel-tabs');
     const selectedCh = document.getElementById('rm_button_selected_ch');
+    const importBtn = document.getElementById('character_import_button');
+    const externalBtn = document.getElementById('external_import_button');
     const listBtn = document.getElementById('rm_button_characters');
-    if (tabs) {
-        if (listBtn && listBtn.parentElement !== tabs) {
-            tabs.prepend(listBtn);
-        }
-        if (selectedCh && selectedCh.parentElement !== tabs) {
-            // “厉承修”本来就在这个全局顶部；若被挪走过，放回三条横线后面
-            if (listBtn && listBtn.parentElement === tabs) {
-                listBtn.after(selectedCh);
-            } else {
-                tabs.prepend(selectedCh);
-            }
-        }
+    // v2.16.0：清理旧版本可能残留的 transform 位移（新版本不再做任何 transform 对齐）
+    for (const el of [selectedCh, importBtn, externalBtn, listBtn]) {
+        if (el) el.style.removeProperty('transform');
     }
     // 隐藏热切换区的收藏头像和“固定”按钮，但保留三条横线按钮本身
     const pinDiv = document.getElementById('rm_button_panel_pin_div');
@@ -484,38 +521,16 @@ function buildHeader() {
     if (hotSwap) {
         forceInline(hotSwap, { display: 'none' });
     }
-    // 这一整行现在只剩已移走的三条横线，没有可见内容了 → 隐藏整行，让“厉承修”升到最顶部
+    // 这一整行现在只剩已移走的三条横线，没有可见内容了 → 隐藏整行，让角色名升到最顶部
     const topSwap = document.getElementById('CharListButtonAndHotSwaps');
     if (topSwap) {
         forceInline(topSwap, { display: 'none' });
     }
 
-    // 1.5) 把 导入角色卡 移到顶部那一行，紧跟在角色名后面（搜索框上面）；
-    //      外链导入（v2.14.6）不再放顶行，收进“收纳（···）”菜单，按钮本体隐藏但功能保留。
-    //      图标的大小与位置全部由 style.css 负责（高度 = 角色名字号，顶边/底边与角色名重合）。
-    const importBtn = document.getElementById('character_import_button');
-    const externalBtn = document.getElementById('external_import_button');
-    if (tabs && selectedCh) {
-        let anchor = selectedCh;
-        for (const el of [importBtn, externalBtn]) {
-            if (el && el.parentElement !== tabs) {
-                anchor.after(el);
-            }
-            if (el) anchor = el;
-        }
-        if (importBtn) {
-            ensureImportIcon(importBtn);
-        }
-        if (externalBtn) {
-            // 并入收纳菜单：按钮隐藏（点击由菜单里的“外链导入”代触发），不再占顶行
-            forceInline(externalBtn, { display: 'none' });
-        }
-    }
-    // 小猫图标只注入一次；大小与位置完全由 style.css 决定（两页同一条顶栏 → 天然同位置）。
-    if (listBtn) ensureCatIcon(listBtn);
-    // v2.16.0：清理旧版本可能残留的 transform 位移（新版本不再做任何 transform 对齐）
-    for (const el of [selectedCh, importBtn, externalBtn, listBtn]) {
-        if (el) el.style.removeProperty('transform');
+    // 1.5) 外链导入（v2.14.6）不放顶行，收进“收纳（···）”菜单，按钮本体隐藏但功能保留。
+    //      图标的大小与位置全部由 style.css 负责（定高=角色名字号，锚定按钮左上角）。
+    if (externalBtn) {
+        forceInline(externalBtn, { display: 'none' });
     }
 
     // 2) 搜索框：放在按钮栏下方，按角色名 / 标签搜索
@@ -1267,6 +1282,7 @@ jQuery(() => {
     safe('重绘监听', () => {
         eventSource.on(event_types.CHARACTER_PAGE_LOADED, () => {
             disableNativeGrid();
+            ensureHeaderStructure();
             renderCards();
             applyListHeader();
         });
@@ -1275,8 +1291,14 @@ jQuery(() => {
     // 6.5) 角色详情（编辑器）打开时，顶部显示角色备注、隐藏导入/外链/更多
     safe('编辑器顶部备注', () => {
         eventSource.on(event_types.CHARACTER_EDITOR_OPENED, (chid) => {
+            ensureHeaderStructure();
             // 延后一帧，等 ST 把名字写完再覆盖成备注
-            setTimeout(() => applyEditorHeader(chid), 0);
+            setTimeout(() => {
+                ensureHeaderStructure();
+                applyEditorHeader(chid);
+            }, 0);
+            // fork 可能稍后异步重绘头部，再补一次结构自愈（一次性，非定时任务）
+            setTimeout(() => ensureHeaderStructure(), 300);
         });
     });
 

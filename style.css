@@ -1,13 +1,15 @@
 /* ==================================================================
    角色卡画廊 —— 跟随酒馆主题美化
    所有颜色 / 字体 / 字号均使用酒馆主题变量，自动跟随用户的美化设置。
-   v2.16.0：图标与对齐彻底重写——删除全部运行时测量 / transform 位移 / 定时自校准代码，
-   改为纯 CSS 声明式对齐：
-     1. 以“角色名”的盒高为唯一基准：角色名 h2 行高定为 1、按钮内边距清零；
-     2. 猫 / 羊驼 / 西柚三个图标高度 = 角色名字号，宽度按各自 viewBox 宽高比
-        自动等比（不写死像素）→ 图标顶边/底边与角色名顶边/底边完全重合；
-     3. 两页共用同一条顶栏、全部顶边锚定 → 猫图标在角色页与角色详情页位置天然一致；
-     4. 详情页备注与列表页角色名共用同一按钮、同一行高 → 备注与角色名上下位置相同。
+   v2.16.1：修复部分 fork 下“羊驼被撑大、两页切换头部位移”的问题（纯 CSS 修复）：
+     1. 删除详情页 8px margin-top 补偿——实测该 fork 两页顶栏天然同高，补偿反而错位；
+     2. 三个图标不再 height:100% 跟随按钮，改为图标自身定高
+        calc(var(--mainFontSize) * 1.15)、绝对定位锚在按钮左上角：
+        即使 fork 把按钮撑到 50px 高，图标也不会被放大、顶边始终与按钮顶边重合；
+     3. 角色名按钮 align-items 改 flex-start（文字顶边贴按钮顶边、不居中），
+        h2 行高 1、内外边距清零 → 角色名/备注第一行始终与图标顶边同高；
+     4. 所有规则同时提供“带父级容器”与“仅 id”两套选择器，
+        按钮被 fork 挪出顶栏容器时样式依然生效。
    ================================================================== */
 
 /* ---------- 只隐藏分页条 ---------- */
@@ -16,29 +18,29 @@
 }
 
 /* ---------- 顶部工具栏（猫图标 + 角色名 + 羊驼 + 西柚 + 搜索框） ---------- */
-/* 整行统一基准：--ccg-head-fs = 角色名字号；图标与文字共用同一盒高，顶边锚定 */
-#right-nav-panel-tabs {
-    --ccg-head-fs: calc(var(--mainFontSize) * 1.15);
+/* 整行：顶边锚定；两页共用同一条顶栏，不做任何页间补偿 */
+#right-nav-panel-tabs,
+#right-nav-panel #right-nav-panel-tabs {
     display: flex !important;
     flex-wrap: wrap !important;
     align-items: flex-start !important;
     gap: 6px !important;
-}
-
-/* 角色详情（编辑器）页：顶栏容器在该页整体低 8px（酒馆自身布局差异），
-   补回偏移 → 猫图标与备注第一行在列表/详情两页位置完全一致 */
-#right-nav-panel[data-menu-type="character_edit"] #right-nav-panel-tabs {
-    margin-top: 8px !important;
+    margin-top: 0 !important;
+    padding-top: 0 !important;
 }
 
 /* 酒馆按钮（列表页 = 当前角色名；详情页 = 角色备注）：
-   行高 1、内边距清零 → 文字盒高 = 字号，图标高度与它相等即上下完全重合 */
-#rm_button_selected_ch {
+   文字顶边贴按钮顶边（flex-start、不居中），行高 1、内外边距清零 →
+   fork 给按钮多高的盒，文字都从按钮最上方开始，两页顶边一致 */
+#rm_button_selected_ch,
+#right-nav-panel #rm_button_selected_ch,
+#right-nav-panel-tabs #rm_button_selected_ch {
     display: inline-flex !important;
-    align-items: center !important;
+    align-items: flex-start !important;
     max-width: 50% !important;
     min-width: 0 !important;
-    height: var(--ccg-head-fs) !important;
+    height: calc(var(--mainFontSize) * 1.15) !important;
+    margin: 0 !important;
     padding: 0 !important;
     border: none !important;
     outline: none !important;
@@ -48,11 +50,13 @@
     opacity: 1 !important;
     box-sizing: border-box !important;
 }
-#rm_button_selected_ch h2 {
+#rm_button_selected_ch h2,
+#right-nav-panel #rm_button_selected_ch h2,
+#right-nav-panel-tabs #rm_button_selected_ch h2 {
     margin: 0 !important;
     padding: 0 !important;
     font-family: inherit !important;
-    font-size: var(--ccg-head-fs) !important;
+    font-size: calc(var(--mainFontSize) * 1.15) !important;
     line-height: 1 !important;
     color: var(--SmartThemeBodyColor) !important;
     white-space: nowrap !important;
@@ -66,13 +70,17 @@
 /* 详情页备注模式（index.js 加 .ccg-as-note）：
    同一按钮、同一行高、顶边锚定 → 备注第一行与列表页角色名位置相同；
    可换行、只向下生长、不接受点击（避免误触酒馆原生跳转逻辑） */
-#rm_button_selected_ch.ccg-as-note {
+#rm_button_selected_ch.ccg-as-note,
+#right-nav-panel #rm_button_selected_ch.ccg-as-note,
+#right-nav-panel #right-nav-panel-tabs #rm_button_selected_ch.ccg-as-note {
     max-width: none !important;
     height: auto !important;
     flex: 1 1 auto !important;
     pointer-events: none !important;
 }
-#rm_button_selected_ch.ccg-as-note h2 {
+#rm_button_selected_ch.ccg-as-note h2,
+#right-nav-panel #rm_button_selected_ch.ccg-as-note h2,
+#right-nav-panel #right-nav-panel-tabs #rm_button_selected_ch.ccg-as-note h2 {
     white-space: normal !important;
     word-break: break-word !important;
     overflow: visible !important;
@@ -85,21 +93,24 @@
 }
 
 /* 三条横线按钮（角色列表图标）：图标为「猫猫的猫」小猫（index.js 注入 .ccg-cat-icon）。
-   只保留图标、去掉边框底色；fork 会把旧的“圆点+三条横线”图标重绘回按钮里，
-   这里用 CSS 永久隐藏掉（只留 .ccg-cat-icon），按钮字号归零以免残留字形。
-   图标高度 = 角色名字号、宽度按 viewBox 24:13.9 自动等比 →
-   小猫顶边/底边与角色名顶边/底边重合；两页同一条顶栏、顶边锚定 → 位置天然一致。 */
+   fork 重绘回来的旧“圆点+三条横线”图标由下一组规则永久隐藏（只留 .ccg-cat-icon）。
+   图标定高 = 角色名字号、宽度按 viewBox 24:13.9 等比，绝对定位锚在按钮左上角 →
+   按钮被 fork 撑多高都不影响图标大小，图标顶边 = 按钮顶边 = 顶栏顶边；
+   两页同一条顶栏 → 猫图标在列表/详情两页位置一致。 */
+#rm_button_characters,
+#right-nav-panel #rm_button_characters,
 #right-nav-panel-tabs #rm_button_characters {
+    position: relative !important;
     display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
+    align-items: flex-start !important;
+    justify-content: flex-start !important;
     line-height: 0 !important;
     background: transparent !important;
     border: none !important;
     box-shadow: none !important;
     filter: none !important;
-    width: auto !important;
-    height: var(--ccg-head-fs) !important;
+    width: calc(var(--mainFontSize) * 1.15 * 1.7266) !important;
+    height: calc(var(--mainFontSize) * 1.15) !important;
     aspect-ratio: auto !important;
     padding: 0 !important;
     margin: 0 !important;
@@ -107,60 +118,77 @@
     font-size: 0 !important;
     box-sizing: border-box !important;
 }
+#rm_button_characters > *:not(.ccg-cat-icon),
+#right-nav-panel #rm_button_characters > *:not(.ccg-cat-icon),
 #right-nav-panel-tabs #rm_button_characters > *:not(.ccg-cat-icon) {
     display: none !important;
 }
+#rm_button_characters .ccg-cat-icon,
+#right-nav-panel #rm_button_characters .ccg-cat-icon,
 #right-nav-panel-tabs #rm_button_characters .ccg-cat-icon {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
     display: block !important;
     line-height: 0 !important;
-    height: 100% !important;
+    height: calc(var(--mainFontSize) * 1.15) !important;
     width: auto !important;
 }
-#right-nav-panel-tabs #rm_button_characters .ccg-cat-icon svg {
+#rm_button_characters .ccg-cat-icon svg {
     display: block !important;
     height: 100% !important;
     width: auto !important;
 }
 
 /* 导入角色卡按钮：图标为羊驼（index.js 注入 .ccg-import-icon），旧图标/文字隐藏。
-   图标高度 = 角色名字号、宽度按 viewBox 675.84:894.29 自动等比 →
-   顶边/底边与角色名顶边/底边重合。 */
+   与猫同规则：图标定高 = 角色名字号、宽度按 viewBox 675.84:894.29 等比、
+   绝对定位锚在按钮左上角 → fork 把按钮撑高也不会放大羊驼，顶边始终与角色名顶边重合。 */
+#character_import_button,
+#external_import_button,
+#right-nav-panel #character_import_button,
+#right-nav-panel #external_import_button,
 #right-nav-panel-tabs #character_import_button,
 #right-nav-panel-tabs #external_import_button {
+    position: relative !important;
+    display: inline-flex !important;
+    align-items: flex-start !important;
+    justify-content: flex-start !important;
+    line-height: 0 !important;
     background: transparent !important;
     border: none !important;
     box-shadow: none !important;
     filter: none !important;
-    width: auto !important;
-    height: var(--ccg-head-fs) !important;
+    width: calc(var(--mainFontSize) * 1.15 * 0.7557) !important;
+    height: calc(var(--mainFontSize) * 1.15) !important;
     aspect-ratio: auto !important;
     padding: 0 !important;
     margin: 0 !important;
     color: var(--SmartThemeBodyColor) !important;
+    font-size: 0 !important;
     box-sizing: border-box !important;
 }
-#right-nav-panel-tabs #character_import_button {
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    line-height: 0 !important;
-    font-size: 0 !important;
-}
+#character_import_button > *:not(.ccg-import-icon),
+#right-nav-panel #character_import_button > *:not(.ccg-import-icon),
 #right-nav-panel-tabs #character_import_button > *:not(.ccg-import-icon) {
     display: none !important;
 }
-#right-nav-panel-tabs #character_import_button::before,
-#right-nav-panel-tabs #character_import_button::after {
+#character_import_button::before,
+#character_import_button::after {
     display: none !important;
     content: none !important;
 }
+#character_import_button .ccg-import-icon,
+#right-nav-panel #character_import_button .ccg-import-icon,
 #right-nav-panel-tabs #character_import_button .ccg-import-icon {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
     display: block !important;
     line-height: 0 !important;
-    height: 100% !important;
+    height: calc(var(--mainFontSize) * 1.15) !important;
     width: auto !important;
 }
-#right-nav-panel-tabs #character_import_button .ccg-import-icon svg {
+#character_import_button .ccg-import-icon svg {
     display: block !important;
     height: 100% !important;
     width: auto !important;
@@ -205,14 +233,15 @@
 }
 
 /* “更多”按钮：图标为西柚（index.js 注入 .ccg-menu-icon），放在外链导入旁边；
-   图标高度 = 角色名字号、宽度按 viewBox 511.15:429.23 自动等比 →
-   顶边/底边与角色名顶边/底边重合 */
+   与猫同规则：图标定高 = 角色名字号、宽度按 viewBox 511.15:429.23 等比、
+   绝对定位锚在按钮左上角 → 顶边/底边与角色名重合 */
 #card-feed-menu-btn {
+    position: relative !important;
     display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    width: auto !important;
-    height: var(--ccg-head-fs) !important;
+    align-items: flex-start !important;
+    justify-content: flex-start !important;
+    width: calc(var(--mainFontSize) * 1.15 * 1.1909) !important;
+    height: calc(var(--mainFontSize) * 1.15) !important;
     padding: 0 !important;
     margin: 0 !important;
     border: none !important;
@@ -225,9 +254,12 @@
     box-sizing: border-box !important;
 }
 #card-feed-menu-btn .ccg-menu-icon {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
     display: block !important;
     line-height: 0 !important;
-    height: 100% !important;
+    height: calc(var(--mainFontSize) * 1.15) !important;
     width: auto !important;
 }
 #card-feed-menu-btn .ccg-menu-icon svg {
