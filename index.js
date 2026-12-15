@@ -278,6 +278,14 @@
  *   3. 角色名/备注按钮改 align-items:flex-start 顶边锚定，文字不再被 fork 的按钮高度居中下压；
  *   4. 新增 ensureHeaderStructure() 结构自愈：只在页面切换事件里把按钮放回顶栏、
  *      补齐图标（纯 DOM 结构操作，不做任何测量/位移/定时任务）。
+ *
+ * v2.16.2（按用户新截图微调）：
+ *   1. 小猫缩小为角色名高度的 0.7 倍并在名字高度内垂直居中（style.css 的 --ccg-cat-scale）；
+ *   2. 外链导入按钮 CSS 永久隐藏 + ensureHeaderStructure 里每次补 hidden——
+ *      部分 fork 会把它重新显示成占位空按钮，顶开羊驼与西柚之间的距离；
+ *   3. 顶栏行 margin-top 20px，整行往下挪；
+ *   4. 新增顶栏 MutationObserver（事件驱动、防抖 50ms，非定时任务）：fork 异步重绘
+ *      头部时自动补结构 + 隐藏外链按钮，保证猫/羊驼/西柚始终紧贴角色名。
  */
 
 import {
@@ -492,6 +500,9 @@ function ensureHeaderStructure() {
         else if (importBtn && importBtn.parentElement === tabs) importBtn.after(menuBtn);
         else tabs.append(menuBtn);
     }
+    // 外链导入已并入收纳菜单，按钮本体必须隐藏：
+    // 部分 fork 会把它重新显示成占位空按钮，顶开羊驼与西柚之间的距离（每次自愈都补一次）
+    if (externalBtn) forceInline(externalBtn, { display: 'none' });
     if (listBtn) ensureCatIcon(listBtn);
     if (importBtn) ensureImportIcon(importBtn);
 }
@@ -1312,6 +1323,21 @@ jQuery(() => {
                 timer = setTimeout(() => renderCards(), 80);
             });
             observer.observe(block, { childList: true });
+        }
+    });
+
+    // 7.5) 顶栏结构监听（事件驱动、防抖 50ms，非定时任务）：
+    //      部分 fork 会异步重绘头部，把按钮挪回自己的容器、重新显示外链导入按钮——
+    //      顶栏一变就做一次结构自愈（移动/隐藏是幂等操作，不会引起死循环或跳动）。
+    safe('顶栏结构监听', () => {
+        const tabs = document.getElementById('right-nav-panel-tabs');
+        if (tabs) {
+            let timer = null;
+            const observer = new MutationObserver(() => {
+                clearTimeout(timer);
+                timer = setTimeout(() => ensureHeaderStructure(), 50);
+            });
+            observer.observe(tabs, { childList: true, subtree: true });
         }
     });
 

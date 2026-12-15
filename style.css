@@ -10,6 +10,12 @@
         h2 行高 1、内外边距清零 → 角色名/备注第一行始终与图标顶边同高；
      4. 所有规则同时提供“带父级容器”与“仅 id”两套选择器，
         按钮被 fork 挪出顶栏容器时样式依然生效。
+   v2.16.2（按用户新截图微调）：
+     1. 小猫缩小为角色名高度的 0.7 倍（--ccg-cat-scale，一个变量随时可调），
+        在名字高度内垂直居中；羊驼/西柚保持与名字同高不变；
+     2. 外链导入按钮改为 CSS 永久隐藏（它已并入收纳菜单）——部分 fork 会把它重新显示成
+        一个占位空按钮，顶开羊驼与西柚之间的距离；
+     3. 顶栏行 margin-top 0 → 20px，整行往下挪，不再紧贴面板顶部。
    ================================================================== */
 
 /* ---------- 只隐藏分页条 ---------- */
@@ -18,14 +24,16 @@
 }
 
 /* ---------- 顶部工具栏（猫图标 + 角色名 + 羊驼 + 西柚 + 搜索框） ---------- */
-/* 整行：顶边锚定；两页共用同一条顶栏，不做任何页间补偿 */
+/* 整行：顶边锚定；两页共用同一条顶栏，不做任何页间补偿。
+   --ccg-cat-scale：猫图标高度 = 角色名高度 × 该系数（用户嫌猫大就调小它） */
 #right-nav-panel-tabs,
 #right-nav-panel #right-nav-panel-tabs {
+    --ccg-cat-scale: 0.7;
     display: flex !important;
     flex-wrap: wrap !important;
     align-items: flex-start !important;
     gap: 6px !important;
-    margin-top: 0 !important;
+    margin-top: 20px !important;
     padding-top: 0 !important;
 }
 
@@ -94,8 +102,8 @@
 
 /* 三条横线按钮（角色列表图标）：图标为「猫猫的猫」小猫（index.js 注入 .ccg-cat-icon）。
    fork 重绘回来的旧“圆点+三条横线”图标由下一组规则永久隐藏（只留 .ccg-cat-icon）。
-   图标定高 = 角色名字号、宽度按 viewBox 24:13.9 等比，绝对定位锚在按钮左上角 →
-   按钮被 fork 撑多高都不影响图标大小，图标顶边 = 按钮顶边 = 顶栏顶边；
+   图标高度 = 角色名高度 × --ccg-cat-scale（默认 0.7，等比缩小）、在角色名高度内垂直居中，
+   绝对定位锚在按钮内（按钮保持整行高度，占位宽度按缩小后的比例）；
    两页同一条顶栏 → 猫图标在列表/详情两页位置一致。 */
 #rm_button_characters,
 #right-nav-panel #rm_button_characters,
@@ -109,7 +117,7 @@
     border: none !important;
     box-shadow: none !important;
     filter: none !important;
-    width: calc(var(--mainFontSize) * 1.15 * 1.7266) !important;
+    width: calc(var(--mainFontSize) * 1.15 * 1.7266 * var(--ccg-cat-scale)) !important;
     height: calc(var(--mainFontSize) * 1.15) !important;
     aspect-ratio: auto !important;
     padding: 0 !important;
@@ -127,11 +135,11 @@
 #right-nav-panel #rm_button_characters .ccg-cat-icon,
 #right-nav-panel-tabs #rm_button_characters .ccg-cat-icon {
     position: absolute !important;
-    top: 0 !important;
+    top: calc(var(--mainFontSize) * 1.15 * (1 - var(--ccg-cat-scale)) / 2) !important;
     left: 0 !important;
     display: block !important;
     line-height: 0 !important;
-    height: calc(var(--mainFontSize) * 1.15) !important;
+    height: calc(var(--mainFontSize) * 1.15 * var(--ccg-cat-scale)) !important;
     width: auto !important;
 }
 #rm_button_characters .ccg-cat-icon svg {
@@ -140,15 +148,21 @@
     width: auto !important;
 }
 
+/* 外链导入按钮：已并入“收纳（···）”菜单，按钮本体永久隐藏。
+   部分 fork 会把它重新显示成一个占位空按钮，顶开羊驼与西柚之间的距离——
+   这里用 CSS 直接隐藏（与 index.js 的 inline 隐藏互为双保险）。 */
+#external_import_button,
+#right-nav-panel #external_import_button,
+#right-nav-panel-tabs #external_import_button {
+    display: none !important;
+}
+
 /* 导入角色卡按钮：图标为羊驼（index.js 注入 .ccg-import-icon），旧图标/文字隐藏。
    与猫同规则：图标定高 = 角色名字号、宽度按 viewBox 675.84:894.29 等比、
    绝对定位锚在按钮左上角 → fork 把按钮撑高也不会放大羊驼，顶边始终与角色名顶边重合。 */
 #character_import_button,
-#external_import_button,
 #right-nav-panel #character_import_button,
-#right-nav-panel #external_import_button,
-#right-nav-panel-tabs #character_import_button,
-#right-nav-panel-tabs #external_import_button {
+#right-nav-panel-tabs #character_import_button {
     position: relative !important;
     display: inline-flex !important;
     align-items: flex-start !important;
