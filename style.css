@@ -13,6 +13,8 @@
             导入/外链底部与名字底部对齐（重校为 -0.25px / +0.75px）；省略号再补 +0.5px。
    v2.14.3：三条横线图标换成「猫猫的猫」小猫图标；对齐改为运行时量测自校准
             （index.js 的 alignHeaderControls），不再用写死的像素偏移。
+   v2.14.4：用 CSS 永久隐藏 fork 重绘回来的旧“圆点+三条横线”图标（只留小猫）；
+            小猫大小跟随角色名字号；新增定时自校准兜底。
    ================================================================== */
 
 /* ---------- 只隐藏分页条 ---------- */
@@ -60,9 +62,11 @@
     display: none !important;
 }
 
-/* 三条横线按钮（角色列表图标）：v2.14.3 起图标换成「猫猫的猫」小猫图标（index.js 注入），
-   只保留图标、去掉边框底色。顶锚定（flex-start、margin-top 0）只是基础位置；
-   与角色名垂直居中的精确校正由 index.js 运行时量测完成（列表/详情两页同位置）。 */
+/* 三条横线按钮（角色列表图标）：v2.14.3 起图标换成「猫猫的猫」小猫图标（index.js 注入）。
+   只保留图标、去掉边框底色；fork 会把旧的“圆点+三条横线”图标重绘回按钮里，
+   这里用 CSS 永久隐藏掉（只留 .ccg-cat-icon），按钮字号归零以免残留字形。
+   顶锚定（flex-start、margin-top 0）只是基础位置；与角色名垂直居中的精确校正
+   由 index.js 运行时量测完成（列表/详情两页同位置）。 */
 #right-nav-panel-tabs #rm_button_characters {
     display: inline-flex !important;
     align-items: center !important;
@@ -79,14 +83,15 @@
     margin: 0 !important;
     align-self: flex-start !important;
     color: var(--SmartThemeBodyColor) !important;
-    font-size: calc(var(--mainFontSize) * 1.15) !important;
+    font-size: 0 !important;
+}
+#right-nav-panel-tabs #rm_button_characters > *:not(.ccg-cat-icon) {
+    display: none !important;
 }
 
-/* 顶部小猫图标：约等于角色名字号，描边加粗一点更清晰 */
+/* 顶部小猫图标：大小由 index.js 按角色名字号动态设定（约 0.78×名字字号），描边加粗更清晰 */
 #right-nav-panel-tabs #rm_button_characters .ccg-cat-icon {
     display: block !important;
-    width: 1.05em !important;
-    height: 1.05em !important;
     line-height: 0 !important;
 }
 #right-nav-panel-tabs #rm_button_characters .ccg-cat-icon svg {

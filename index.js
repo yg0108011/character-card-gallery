@@ -152,6 +152,12 @@
  *   2. 对齐不再用写死的像素偏移，改为运行时量测真实位置自校准：
  *      - 列表页：小猫图标中心与角色名文字中心完全重合（垂直居中）；
  *      - 详情页：小猫图标保持列表页同一位置（切换零位移），备注第一行与角色名同位置。
+ *
+ * v2.14.4：
+ *   1. 修复 fork 把旧“圆点+三条横线”图标重绘回按钮、与小猫并排显示的问题：
+ *      小猫只追加不清空按钮，旧图标由 style.css 永久隐藏，不与 fork 抢内容；
+ *   2. 小猫大小改为跟随角色名字号（≈0.78×名字字号），不再跟随 --mainFontSize 变大；
+ *   3. 对齐不再依赖 h2 节点存在；新增每 1.5 秒定时自校准，fork 覆盖样式后自动修正。
  */
 
 import {
@@ -641,50 +647,56 @@ function scrollToCard(chid) {
 /* 顶部“当前角色名”按钮（#rm_button_selected_ch 里的 h2）：
    列表页显示角色名（单行省略），角色详情（编辑器）显示角色备注（完整展示、可换行）；
    没有备注时整个按钮隐藏。
-   v2.14.3 说明：三条横线图标换成「猫猫的猫」小猫图标（ensureCatIcon），
-   对齐不再用写死的像素偏移，改为运行时量取真实位置（getBoundingClientRect）：
-   - 列表页：小猫图标中心 = 角色名文字中心（垂直居中），并记录基准位置；
-   - 详情页：小猫图标保持列表页同一位置（切换零位移）；备注第一行与列表页角色名同一位置。
-   这样无论酒馆 fork 怎么包装、字号怎么缩放，都在真机上自校准。 */
+   v2.14.4 说明：酒馆 fork 会异步重绘头部——把“圆点+三条横线”旧图标画回按钮里、
+   覆盖我们的 inline 样式。因此：
+   - 小猫图标改为“只追加、不清空”，fork 重绘出来的旧图标由 style.css 永久隐藏，
+     不再与 fork 抢按钮内容；
+   - 对齐不再依赖 h2 存在（fork 可能包装过按钮），改为对按钮整体量测；
+   - 加一个定时自校准兜底，fork 每次覆盖后 1.5 秒内自动重新对齐。 */
 function setSelectedChLabel(text, wrap) {
     const btn = document.getElementById('rm_button_selected_ch');
     const h2 = btn && btn.querySelector('h2');
-    const listBtn = document.getElementById('rm_button_characters');
-    if (!btn || !h2) return;
-    h2.textContent = text || '';
-    forceInline(btn, { display: text ? 'inline-flex' : 'none' });
-    if (wrap) {
-        // 详情页备注：只作为信息展示，不接受点击，避免点到备注时触发酒馆原生
-        // “当前角色名按钮”的跳转逻辑，与列表页头部互相覆盖导致闪烁。
-        forceInline(btn, {
-            maxWidth: '100%',
-            alignSelf: 'flex-start',
-            pointerEvents: 'none',
-        });
-        forceInline(h2, {
-            whiteSpace: 'normal',
-            wordBreak: 'break-word',
-            overflow: 'visible',
-            textOverflow: 'clip',
-            minWidth: '0',
-            maxWidth: '100%',
-        });
-    } else {
-        // 列表页角色名：保持可点击（进入编辑器），单行省略，给右侧按钮留出空间
-        forceInline(btn, {
-            maxWidth: '50%',
-            alignSelf: 'flex-start',
-            pointerEvents: 'auto',
-        });
-        forceInline(h2, {
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            minWidth: '0',
-            maxWidth: '100%',
-        });
+    if (btn && h2) {
+        h2.textContent = text || '';
+        forceInline(btn, { display: text ? 'inline-flex' : 'none' });
+        if (wrap) {
+            // 详情页备注：只作为信息展示，不接受点击，避免点到备注时触发酒馆原生
+            // “当前角色名按钮”的跳转逻辑，与列表页头部互相覆盖导致闪烁。
+            forceInline(btn, {
+                maxWidth: '100%',
+                alignSelf: 'flex-start',
+                pointerEvents: 'none',
+            });
+            forceInline(h2, {
+                whiteSpace: 'normal',
+                wordBreak: 'break-word',
+                overflow: 'visible',
+                textOverflow: 'clip',
+                minWidth: '0',
+                maxWidth: '100%',
+            });
+        } else {
+            // 列表页角色名：保持可点击（进入编辑器），单行省略，给右侧按钮留出空间
+            forceInline(btn, {
+                maxWidth: '50%',
+                alignSelf: 'flex-start',
+                pointerEvents: 'auto',
+            });
+            forceInline(h2, {
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                minWidth: '0',
+                maxWidth: '100%',
+            });
+        }
+    } else if (btn) {
+        // fork 包装过、找不到 h2：不动文字（fork 自己渲染），只确保可见并继续对齐
+        forceInline(btn, { display: text ? 'inline-flex' : 'none' });
     }
+    currentHeaderMode = wrap ? 'detail' : 'list';
     // 小猫图标顶锚定（两页基础位置一致），再用运行时量测做垂直居中/同位置校正
+    const listBtn = document.getElementById('rm_button_characters');
     if (listBtn) forceInline(listBtn, {
         alignSelf: 'flex-start',
         marginTop: '0',
@@ -697,10 +709,10 @@ function setSelectedChLabel(text, wrap) {
 }
 
 /* 把三条横线按钮的图标换成「猫猫的猫」小猫图标（与卡片收藏按钮同款，内联 SVG）。
-   幂等：已换过就跳过；若酒馆 fork 事后重绘了按钮内容，再次调用会自动换回。 */
+   只追加、不清空按钮：fork 重绘出来的旧图标交给 style.css 隐藏，互不打架。
+   幂等：已注入过就跳过。 */
 function ensureCatIcon(listBtn) {
     if (!listBtn || listBtn.querySelector('.ccg-cat-icon')) return;
-    listBtn.innerHTML = '';
     const cat = document.createElement('span');
     cat.className = 'ccg-cat-icon';
     cat.innerHTML = CCG_FAV_CAT_SVG;
@@ -709,16 +721,38 @@ function ensureCatIcon(listBtn) {
     if (svg) svg.setAttribute('stroke-width', '2.2');
 }
 
-/* 运行时自校准对齐（替代 v2.14.2 的写死偏移）：
+/* 小猫大小跟随角色名字号：量取角色名按钮的实算字号，猫盒 ≈ 0.78 × 字号，
+   让小猫与角色名文字高度相当（不再跟 --mainFontSize 走，避免过大）。 */
+function sizeCatIcon(listBtn) {
+    ensureCatIcon(listBtn);
+    const cat = listBtn.querySelector('.ccg-cat-icon');
+    if (!cat) return;
+    let sz = 14;
+    const nameBtn = document.getElementById('rm_button_selected_ch');
+    if (nameBtn) {
+        try {
+            const fs = parseFloat(getComputedStyle(nameBtn).fontSize);
+            if (Number.isFinite(fs) && fs > 0) sz = fs;
+        } catch (e) {
+            /* 忽略，退回默认 14px */
+        }
+    }
+    const px = Math.max(10, Math.round(sz * 0.78 * 10) / 10).toFixed(1);
+    forceInline(cat, { width: px + 'px', height: px + 'px' });
+}
+
+/* 运行时自校准对齐（替代写死偏移）：
    - 列表页：小猫图标中心与角色名中心重合，记录基准（名字中心/顶边）；
    - 详情页：小猫图标保持列表页基准位置（两页零位移），备注第一行与角色名同位置。 */
 let headerAlignRef = null; // { nameCenterY, nameTopY } 相对视口，px
+let currentHeaderMode = 'list';
 
 function alignHeaderControls(wrap) {
     const listBtn = document.getElementById('rm_button_characters');
     const btn = document.getElementById('rm_button_selected_ch');
     if (!listBtn) return;
     ensureCatIcon(listBtn);
+    sizeCatIcon(listBtn);
     const cr = listBtn.getBoundingClientRect();
     if (!cr.width || !cr.height) return;
     const catCenterY = cr.top + cr.height / 2;
@@ -758,6 +792,14 @@ function alignHeaderControls(wrap) {
             forceInline(listBtn, { transform: 'translateY(' + dy.toFixed(2) + 'px)' });
         }
     }
+}
+
+/* 定时自校准兜底：酒馆 fork 异步重绘头部时会覆盖 inline 样式，
+   每 1.5 秒按当前页（列表/详情）重新对齐一次，保证最终稳定。 */
+if (typeof setInterval === 'function') {
+    setInterval(() => {
+        alignHeaderControls(currentHeaderMode === 'detail');
+    }, 1500);
 }
 
 /* 顶部 导入角色卡 / 外链导入 / 收纳（···）按钮：列表页显示，详情（编辑器）页隐藏 */
