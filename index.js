@@ -197,6 +197,13 @@
  *      旧 span 残留时也能自愈，无需刷新页面）；
  *   3. 详情页备注改为“字形顶边对齐角色名顶边”（字形对字形），修复备注与角色名
  *      不在同一行的问题（此前对齐的是按钮盒子，padding/行距造成错位）。
+ *
+ * v2.14.11：
+ *   1. 对齐基准改为“名字位置的上下边距”（h2 行盒），不再对齐字形墨迹本身——
+ *      图标等比放大到名字占位高度，顶边/底边与名字位置的顶边/底边重合；
+ *   2. 修复幂等判断用“上次写入值”导致兜底尺寸（sizeCatIcon）每轮覆盖对齐结果、
+ *      猫图标永远停在兜底小尺寸的问题——改为直接比对元素当前实际样式；
+ *   3. 收纳图标姆姆换成西柚（取自「猫猫的猫」图标库，viewBox 收紧，宽高比 1.1909）。
  */
 
 import {
@@ -358,9 +365,9 @@ const CCG_CAT_VIEWBOX = '0 5.05 24 13.9';
    原 viewBox 0 0 1024 1024 已收紧到图案（x 174.08-849.92、y 64.85-959.15，宽高比 0.7557）。 */
 const CCG_ALPACA_SVG = '<svg viewBox="174.08 64.85 675.84 894.29" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" stroke="none" d="M674.81 447.04a33.38 33.38 0 0 0-20.831 17.547l-2.688 5.525l.037 7.728c0 7.205.15 8.101 2.203 13.179c2.837 7.205 5.674 11.648 10.864 16.725c8.96 8.885 19.04 11.2 32.554 7.653a32.1 32.1 0 0 0 19.302-16.277a28.08 28.08 0 0 0 2.986-18.592c-2.39-16.912-12.32-29.195-27.03-33.488a39.6 39.6 0 0 0-17.396 0m-343.578.187c-11.387 3.584-19.899 11.946-24.267 23.856a44.3 44.3 0 0 0-2.24 19.413c2.128 11.536 11.574 22.027 22.326 24.901c13.514 3.547 23.594 1.232 32.554-7.653c5.227-5.077 8.027-9.52 10.864-16.725c2.054-5.078 2.203-5.974 2.203-13.179l.037-7.728l-2.688-5.525a33.38 33.38 0 0 0-21.093-17.622a38.1 38.1 0 0 0-17.696.262m156.203 74.666c-4.891 2.651-8.326 9.334-7.28 14.299c1.157 5.339 5.861 10.752 13.178 15.195c3.92 2.352 4.182 2.688 4.368 5.077c.15 1.419-.373 5.45-1.082 9.072c-.747 3.51-1.344 7.243-1.344 8.288c.074 2.763 2.613 7.28 5.338 9.445c2.39 1.942 2.838 2.016 9.52 2.203c6.123.187 7.392.037 9.856-1.12c6.31-3.061 7.915-8.736 5.6-19.6c-1.941-9.072-1.568-10.453 3.248-13.253c5.115-2.987 10.491-8.176 12.096-11.723a13.627 13.627 0 0 0-6.533-17.92a14.7 14.7 0 0 0-6.757-1.232c-4.704 0-7.728 1.12-13.254 4.63l-3.173 1.978l-1.979-1.195c-8.176-4.853-9.669-5.413-14.597-5.338a14.8 14.8 0 0 0-7.205 1.194m14.56-81.946c-13.926 1.344-17.734 1.866-24.416 3.21c-10.864 2.24-25.387 7.28-35.504 12.246c-35.094 17.173-59.323 45.77-66.715 78.922c-1.493 6.571-1.68 8.736-1.68 19.787c0 10.976.187 13.328 1.605 19.563c9.856 43.306 49.728 75.3 101.323 81.125c11.2 1.232 59.584 1.232 70.784 0c41.44-4.667 77.056-27.141 93.072-58.65c4.256-8.438 6.31-13.889 8.213-22.475c1.456-6.235 1.643-8.587 1.643-19.526c0-11.088-.187-13.253-1.68-19.824c-10.752-48.16-57.456-86.016-114.688-93.221a257 257 0 0 0-31.92-1.157zm24.08 34.981a122.6 122.6 0 0 1 53.76 19.19c8.325 5.525 20.048 17.098 25.05 24.714c6.198 9.37 9.707 18.965 11.312 30.613c.747 5.339.374 9.371-1.605 17.995c-2.987 12.88-12.395 26.32-25.088 35.728a116.3 116.3 0 0 1-25.723 12.992c-14.261 4.555-23.594 5.376-56.933 5.152c-21.728-.224-25.61-.373-31.845-1.568c-21.28-3.995-38.155-12.47-50.4-25.387c-9.856-10.453-14.374-19.973-16.8-35.317c-1.12-7.168.933-19.003 5.114-28.97c5.078-12.171 18.219-27.254 31.211-35.953c15.045-10.042 34.87-17.173 53.088-19.114c6.981-.747 21.877-.747 28.859-.075M320.629 64.261a61.7 61.7 0 0 0-25.498 11.126c-21.43 16.24-38.006 50.81-45.024 93.856c-2.614 16.277-4.443 38.826-4.443 56.112c0 20.309 2.39 46.293 5.787 64.25c.746 3.995 1.157 7.542.858 7.766a303 303 0 0 1-6.981 5.674a198.8 198.8 0 0 0-35.43 38.08a204.96 204.96 0 0 0-35.093 87.323a247.3 247.3 0 0 0-.858 50.661c3.397 29.12 12.133 53.686 27.141 76.16l4.853 7.28l-1.381 2.39c-10.043 16.874-18.592 41.253-22.587 64.66c-3.136 18.518-3.546 23.484-3.546 48.31c0 25.014.336 29.979 3.285 47.264c3.547 20.72 10.752 42.672 18.779 57.27c2.65 4.778 9.072 14.672 9.856 15.194c.261.112-.523 2.502-1.718 5.264a276.5 276.5 0 0 0-20.458 69.926c-2.315 15.568-2.651 20.608-2.651 36.997c0 20.907 1.157 31.061 5.525 47.75l.635 2.426h55.179l-1.867-3.397c-11.088-20.608-12.133-58.8-2.539-96.955c4.368-17.621 9.334-30.576 18.592-48.384l5.526-10.827v-6.608c0-6.16-.112-6.87-2.128-10.938a34.2 34.2 0 0 0-7.243-9.334a65 65 0 0 1-14.373-20.272c-15.83-34.346-18.891-85.344-7.766-128.837c4.63-18.144 12.283-34.272 20.31-43.083a29.38 29.38 0 0 0 8.325-19.824c0-7.28-2.613-13.253-8.363-19.488a117.1 117.1 0 0 1-30.501-64.549c-5.227-35.84 4.256-74.853 25.76-105.803c21.019-30.389 50.512-49.877 83.515-55.066c7.429-1.232 21.28-1.046 28.97.373c8.438 1.493 13.702 1.045 19.115-1.53c6.683-3.174 10.005-7.094 13.963-16.091c3.472-8.027 6.16-12.432 13.44-21.504c8.736-10.827 17.173-18.256 30.688-27.216c15.418-10.08 33.002-17.435 50.474-20.944c6.347-1.307 9.334-1.494 21.243-1.494c11.91 0 14.859.187 21.243 1.494a151.95 151.95 0 0 1 71.456 37.221c4.368 4.07 14.858 17.061 18.218 22.475c1.27 2.128 3.547 6.608 4.928 9.968c3.92 8.997 7.28 12.917 13.963 16.053c5.227 2.539 10.677 3.061 18.779 1.68c12.805-2.165 22.66-1.979 35.205.597c42.71 8.587 79.893 43.792 96.357 90.982c14.374 41.365 10.304 84.634-11.05 117.712c-3.622 5.6-7.206 10.08-12.432 15.642c-11.238 12.022-11.238 26.955-.038 39.312c18.406 20.123 29.904 69.664 26.432 113.344c-2.314 28.822-9.706 54.619-19.898 69.216a78 78 0 0 1-8.363 9.632a34.2 34.2 0 0 0-7.243 9.334c-2.016 4.069-2.128 4.778-2.128 10.938v6.646l5.526 10.826c9.258 17.77 14.186 30.726 18.592 48.347c9.445 37.632 8.624 75.04-2.203 96.357a32 32 0 0 0-1.643 3.659c0 .224 12.283.336 27.328.336h27.254l.746-2.763l1.344-5.002c.71-2.838 2.128-11.2 3.286-19.264c1.082-8.102 1.082-37.931 0-46.966c-4.107-32.666-11.014-58.613-22.288-83.104c-1.195-2.762-1.98-5.152-1.718-5.264c.299-.186 2.128-2.762 4.032-5.674c14.038-21.243 22.662-47.936 27.03-83.18c1.157-9.706 1.157-51.444 0-60.778c-3.1-24.08-6.795-40.394-12.992-56.933a227 227 0 0 0-12.283-26.133l-1.419-2.39l4.89-7.242c15.009-22.55 23.745-47.115 27.142-76.16a247.3 247.3 0 0 0-.896-50.699a205.8 205.8 0 0 0-35.056-87.323a198.8 198.8 0 0 0-35.466-38.08a302 302 0 0 1-6.944-5.674a25.8 25.8 0 0 1 .858-7.766c7.766-40.581 7.504-91.205-.634-130.778c-7.094-34.496-19.974-61.899-36.587-77.728c-13.216-12.619-26.73-17.995-42.933-16.987c-37.184 2.203-67.2 44.987-78.998 112.373a254 254 0 0 0-3.621 27.104c0 1.344-.261 2.464-.56 2.464a36 36 0 0 1-5.563-2.912A181.33 181.33 0 0 0 512 177.12c-31.061 0-62.981 9.072-91.69 26.059a36 36 0 0 1-5.526 2.912c-.299 0-.56-1.12-.56-2.464a251 251 0 0 0-3.621-27.067c-10.715-60.592-35.355-100.65-68.096-110.768a78.3 78.3 0 0 0-21.84-1.53Zm10.939 52.342c9.259 7.354 19.525 28.336 25.461 51.818c1.12 4.219 2.24 9.11 2.576 10.902c.262 1.754.971 5.674 1.531 8.698c2.501 13.627 3.659 28.374 3.808 46.294l.075 17.733l-4.48 6.533l-4.406 6.646h-10.378c-12.096 0-24.118 1.53-35.616 4.629l-8.886 2.24c-1.232.261-1.418-.112-2.128-5.376a315 315 0 0 1 .598-86.725c4.629-29.419 15.418-56.038 25.984-63.878c2.501-1.866 2.949-1.829 5.861.486m366.8-.448c6.347 4.704 13.365 17.173 18.592 33.152c10.453 31.882 13.44 75.712 7.915 117.413c-.71 5.227-.896 5.637-2.128 5.376l-8.886-2.24a138 138 0 0 0-35.616-4.63h-10.378l-4.443-6.645l-4.443-6.533l.075-17.696c.15-24.976 2.464-44.427 7.99-66.155c5.86-23.258 16.202-44.24 25.386-51.594c2.912-2.315 3.36-2.352 5.936-.448"/></svg>';
 
-/* 收纳按钮图标：姆姆（小幽灵，取自「猫猫的猫」图标库，与小猫同源、同为实心剪影），
-   原 viewBox 0 0 24 24 已收紧到图案（x 3-21、y 2-22，宽高比 0.9）。 */
-const CCG_MUMU_SVG = '<svg viewBox="3 2 18 20" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" stroke="none" d="M12 2a9 9 0 0 1 9 9v8a1 1 0 0 1-.293.707l-2 2a1 1 0 0 1-1.262.125L15 20.202l-2.445 1.63a1 1 0 0 1-1.11 0L9 20.202l-2.445 1.63a1 1 0 0 1-1.262-.125l-2-2A1 1 0 0 1 3 19v-8a9 9 0 0 1 9-9m0 2a7 7 0 0 0-7 7v7.586l1.127 1.127l2.318-1.545l.13-.073a1 1 0 0 1 .98.073L12 19.798l2.445-1.63l.13-.073a1 1 0 0 1 .98.073l2.317 1.545L19 18.586V11a7 7 0 0 0-7-7M9.5 8a1.5 1.5 0 1 1 0 3a1.5 1.5 0 0 1 0-3m5 0a1.5 1.5 0 1 1 0 3a1.5 1.5 0 0 1 0-3"/></svg>';
+/* 收纳按钮图标：西柚（取自「猫猫的猫」图标库，与小猫同源、同为实心剪影），
+   原 viewBox 0 0 512 512 已收紧到图案（x 0-511.15、y 41.81-471.04，宽高比 1.1909）。 */
+const CCG_GRAPEFRUIT_SVG = '<svg viewBox="0 41.81 511.15 429.23" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" stroke="none" d="M421.6 151.1c-33 28-79.5 38.8-112.4 34.7v-.1c-16.8-2.2-38.1-13-51-30.5c-13.1-17.9-22.6-45-15.5-61.1c12.8-.1 39.8 15.7 53 33.6c11 14.8 14.5 36.6 14.9 50.2c5.2-24.7 22.2-70.2 52.5-95.7c33.1-27.9 91.2-45.7 115.5-39.7c6.1 33.6-24 80.6-57 108.6M256 213.2c141.1 0 256 114.9 256 256v1.5h-47v-1.5c0-115.7-93.3-209-209-209s-209 93.3-209 209v1.5H0v-1.5c0-141.1 114.9-256 256-256m30 81.6v124.6l-17.3 10.1-135.3-87c32.7-32.2 76.7-50.3 122.6-50.3c10 0 20.1.8 30 2.6m120.8 84l-66.7 49.9l-24.5-14V302.8c38.3 13.9 70.6 40.8 91.2 76M114 365.3l141.3 90.9c.4.2.7.5 1.1.7l.1 14H81.1c-.1-1.2-.1-2.4-.1-3.6c.1-36.7 11.6-72.3 33-102m305.8 40.8c7.4 19.5 11.2 40.2 11.2 61.1c0 1.2-.1 2.4-.2 3.6h-77.4l-.1-15z"/></svg>';
 
 
 /* ------------------------------------------------------------------ *
@@ -479,7 +486,7 @@ function buildHeader() {
         });
     }
 
-    // 3) “更多”按钮：只保留 导入角色卡，其余按钮收进菜单；按钮图标为姆姆（v2.14.9）
+    // 3) “更多”按钮：只保留 导入角色卡，其余按钮收进菜单；按钮图标为西柚（v2.14.11）
     if (!$('#card-feed-menu-btn').length) {
         const btn = $('<button>', {
             id: 'card-feed-menu-btn',
@@ -487,8 +494,8 @@ function buildHeader() {
             class: 'card-feed-menu-btn',
             title: '更多',
         });
-        const mumuSpan = $('<span>', { class: 'ccg-menu-icon' }).html(CCG_MUMU_SVG);
-        btn.append(mumuSpan);
+        const fruitSpan = $('<span>', { class: 'ccg-menu-icon' }).html(CCG_GRAPEFRUIT_SVG);
+        btn.append(fruitSpan);
         const menu = $('<div>', { id: 'card-feed-menu', class: 'card-feed-menu' });
 
         // 菜单稍后插到“···”按钮后面（见下方），这样展开时正好紧贴在顶部按钮行之下
@@ -819,23 +826,19 @@ function sizeCatIcon(listBtn) {
 }
 
 /* 运行时自校准对齐（替代写死偏移）：
-   - 列表页：猫/羊驼/姆姆按“角色名真实字形框”对齐（跟猫一样）——图案等比放大到名字高度，
-     顶边 = 名字顶边、底边 = 名字底边。记录基准；
+   - 列表页：猫/羊驼/西柚按“角色名占位框”对齐（跟猫一样）——图案等比放大到名字位置高度，
+     顶边 = 名字位置顶边、底边 = 名字位置底边（h2 行盒，不是字形墨迹）。记录基准；
    - 详情页：三个图标保持列表页基准的位置与大小（两页零位移），备注第一行与角色名同位置。
    幂等设计：量位置时先排除已加的 transform（量完立刻还原，不产生闪烁），
    算出偏移与上一次一致（≤0.25px）就不重复写样式——定时自校准不会引起跳动。 */
 let headerAlignRef = null; // { nameTopY, nameBottomY, nameCenterY, nameH } 相对视口，px
 let currentHeaderMode = 'list';
-let lastNoteDy = null;
 
 /* 顶部三个图标的图案宽高比（viewBox 已收紧到图案本身）：
-   猫 24:13.9、羊驼 675.84:894.29、姆姆 18:20。“跟猫一样”的对齐方式：
+   猫 24:13.9、羊驼 675.84:894.29、西柚 511.15:429.23。“跟猫一样”的对齐方式：
    图案等比放大到名字高度，顶边 = 名字顶边、底边 = 名字底边，宽 = 高 × 宽高比。 */
-const CCG_ICON_ASPECTS = { cat: 24 / 13.9, alpaca: 675.84 / 894.29, mumu: 18 / 20 };
-/* 每个图标的幂等记录：dy（按钮位移）、w/h（图标盒尺寸） */
-const catTrack = { dy: null, w: null, h: null };
-const importTrack = { dy: null, w: null, h: null };
-const menuTrack = { dy: null, w: null, h: null };
+const CCG_ICON_ASPECTS = { cat: 24 / 13.9, alpaca: 675.84 / 894.29, grapefruit: 511.15 / 429.23 };
+/* 幂等：各元素当前实际样式即状态，无需另存记录 */
 
 /* 量取元素不含 transform 的基础位置（暂存并清掉 transform，量完立即还原，
    同一 JS 任务内不会触发重绘，用户看不到闪烁） */
@@ -852,76 +855,17 @@ function baseRect(el) {
     return r;
 }
 
-/* 角色名文字的真实字形框（不是行盒、也不是字体度量盒！）：
-   用 canvas 以完全相同的字体渲染文字并扫描实际墨迹（ink）的上下范围，
-   再把它在 h2 行盒里上下居中，得到“冼兆庭”三个字本身的顶边/底边。
-   （actualBoundingBox 是字体度量值，往往比肉眼看到的字更高，导致图标偏大。）
-   失败时退回 Range.getClientRects()，再退回 h2 行盒。 */
+/* 角色名占位框（对齐基准 = 名字所在位置的上下边距，不是字形墨迹本身）：
+   取 h2 的行盒（line box）——名字在顶栏里占据的那行空间的顶边/底边；
+   图标与备注都以它为基准：顶边 = 名字位置顶边、底边 = 名字位置底边。
+   失败时退回按钮盒。 */
 function nameBoxRect(btn) {
     const h2 = btn && btn.querySelector('h2');
     const el = h2 || btn;
     if (!el) return null;
-    let r = null;
-    const text = (el.textContent || '').trim();
-    if (text && typeof document !== 'undefined') {
-        try {
-            const cs = getComputedStyle(el);
-            // 计算后的 font 简写里可能带 “/行高”，去掉它才合法
-            const font = cs.font.replace(/\/\s*[^ ]+/, '');
-            const canvas = document.createElement('canvas');
-            const ctx = canvas.getContext('2d', { willReadFrequently: true });
-            ctx.font = font;
-            const m = ctx.measureText(text);
-            const w = Math.max(10, Math.ceil(m.width) + 8);
-            canvas.width = w;
-            canvas.height = 160;
-            ctx.font = font;
-            ctx.fillStyle = '#ffffff';
-            ctx.textBaseline = 'alphabetic';
-            ctx.fillText(text, 4, 100);
-            const data = ctx.getImageData(0, 0, w, 160).data;
-            let minY = -1;
-            let maxY = -1;
-            for (let y = 0; y < 160; y++) {
-                for (let x = 0; x < w; x++) {
-                    if (data[(y * w + x) * 4 + 3] > 30) {
-                        if (minY === -1) minY = y;
-                        maxY = y;
-                        break;
-                    }
-                }
-            }
-            if (minY >= 0) {
-                const inkH = maxY - minY + 1;
-                const er = el.getBoundingClientRect();
-                if (er.width && er.height && inkH >= 4 && inkH < er.height * 1.5) {
-                    const top = er.top + (er.height - inkH) / 2;
-                    r = { top: top, bottom: top + inkH };
-                }
-            }
-        } catch (e) { r = null; }
-    }
-    if (!r && typeof Range === 'function' && el.textContent) {
-        try {
-            const range = document.createRange();
-            range.selectNodeContents(el);
-            const rects = range.getClientRects();
-            for (let i = 0; i < rects.length; i++) {
-                const rr = rects[i];
-                if (!rr.width || !rr.height) continue;
-                if (!r) { r = { top: rr.top, bottom: rr.bottom }; }
-                else {
-                    if (rr.top < r.top) r.top = rr.top;
-                    if (rr.bottom > r.bottom) r.bottom = rr.bottom;
-                }
-            }
-        } catch (e) { r = null; }
-    }
-    if (!r) {
-        const er = el.getBoundingClientRect();
-        if (er.width && er.height) r = { top: er.top, bottom: er.bottom };
-    }
-    return r;
+    const er = el.getBoundingClientRect();
+    if (er.width && er.height) return { top: er.top, bottom: er.bottom };
+    return null;
 }
 
 /* 在“清除按钮 transform”的前提下量取元素位置（保证幂等、不会震荡） */
@@ -935,26 +879,25 @@ function clearTransformMeasure(btnEl, el) {
     return r;
 }
 
-/* 通用对齐（猫/羊驼/姆姆同规则）：图案等比放大到名字高度（宽 = 高 × 宽高比），
-   顶边 = 名字顶边、底边 = 名字底边；测量时清除按钮自身 transform，幂等不震荡。 */
-function applyIconAlign(btnEl, span, ref, aspect, track) {
+/* 通用对齐（猫/羊驼/西柚同规则）：图案等比放大到名字占位高度（宽 = 高 × 宽高比），
+   顶边 = 名字位置顶边、底边 = 名字位置底边；测量时清除按钮自身 transform。
+   幂等：直接比对元素当前实际样式，不一致才重写——这样即使其他步骤
+   （如 sizeCatIcon 的兜底尺寸）在每轮把它覆盖掉，也能立即写回正确值。 */
+function applyIconAlign(btnEl, span, ref, aspect) {
     if (!ref || !btnEl) return;
     const nameH = ref.nameBottomY - ref.nameTopY;
     if (nameH >= 8) {
-        const wPx = Math.max(12, Math.round(nameH * aspect * 10) / 10);
-        const hPx = Math.max(12, Math.round(nameH * 10) / 10);
-        if (track.w === null || Math.abs(wPx - track.w) > 0.5 || Math.abs(hPx - track.h) > 0.5) {
-            forceInline(span, { width: wPx.toFixed(1) + 'px', height: hPx.toFixed(1) + 'px' });
-            track.w = wPx;
-            track.h = hPx;
+        const wPx = Math.max(12, Math.round(nameH * aspect * 10) / 10).toFixed(1) + 'px';
+        const hPx = Math.max(12, Math.round(nameH * 10) / 10).toFixed(1) + 'px';
+        if (span.style.getPropertyValue('width') !== wPx || span.style.getPropertyValue('height') !== hPx) {
+            forceInline(span, { width: wPx, height: hPx });
         }
     }
     const spr = clearTransformMeasure(btnEl, span);
     if (!spr.width || !spr.height) return;
-    const dy = ref.nameTopY - spr.top;
-    if (track.dy === null || Math.abs(dy - track.dy) > 0.25) {
-        forceInline(btnEl, { transform: 'translateY(' + dy.toFixed(2) + 'px)' });
-        track.dy = dy;
+    const needT = 'translateY(' + (ref.nameTopY - spr.top).toFixed(2) + 'px)';
+    if (btnEl.style.getPropertyValue('transform') !== needT) {
+        forceInline(btnEl, { transform: needT });
     }
 }
 
@@ -969,7 +912,7 @@ function alignHeaderControls(wrap) {
     if (importBtn) ensureImportIcon(importBtn);
     const cat = listBtn.querySelector('.ccg-cat-icon');
     const alpacaIc = importBtn && importBtn.querySelector('.ccg-import-icon');
-    const mumu = menuBtn && menuBtn.querySelector('.ccg-menu-icon');
+    const fruitIc = menuBtn && menuBtn.querySelector('.ccg-menu-icon');
 
     if (!wrap) {
         // 列表页：以当前可见角色名的字形框为基准（先清掉详情页遗留的位移，再量真实位置）
@@ -985,12 +928,12 @@ function alignHeaderControls(wrap) {
                 };
             }
         }
-        applyIconAlign(listBtn, cat, headerAlignRef, CCG_ICON_ASPECTS.cat, catTrack);
+        applyIconAlign(listBtn, cat, headerAlignRef, CCG_ICON_ASPECTS.cat);
         if (alpacaIc && importBtn && importBtn.style.display !== 'none') {
-            applyIconAlign(importBtn, alpacaIc, headerAlignRef, CCG_ICON_ASPECTS.alpaca, importTrack);
+            applyIconAlign(importBtn, alpacaIc, headerAlignRef, CCG_ICON_ASPECTS.alpaca);
         }
-        if (mumu && menuBtn && menuBtn.style.display !== 'none') {
-            applyIconAlign(menuBtn, mumu, headerAlignRef, CCG_ICON_ASPECTS.mumu, menuTrack);
+        if (fruitIc && menuBtn && menuBtn.style.display !== 'none') {
+            applyIconAlign(menuBtn, fruitIc, headerAlignRef, CCG_ICON_ASPECTS.grapefruit);
         }
         return;
     }
@@ -999,7 +942,12 @@ function alignHeaderControls(wrap) {
     // 若没有基准（未经过列表页），退化为与备注文字框对齐
     let ref = headerAlignRef;
     if (!ref && btn && btn.style.display !== 'none') {
+        const prev = btn.style.getPropertyValue('transform');
+        const prevPrio = btn.style.getPropertyPriority('transform');
+        btn.style.setProperty('transform', 'none');
         const nr = nameBoxRect(btn);
+        if (prev) btn.style.setProperty('transform', prev, prevPrio);
+        else btn.style.removeProperty('transform');
         if (nr && nr.bottom - nr.top > 0) {
             ref = {
                 nameTopY: nr.top,
@@ -1010,7 +958,7 @@ function alignHeaderControls(wrap) {
         }
     }
     if (ref) {
-        applyIconAlign(listBtn, cat, ref, CCG_ICON_ASPECTS.cat, catTrack);
+        applyIconAlign(listBtn, cat, ref, CCG_ICON_ASPECTS.cat);
         // 备注：让备注文字本身的字形框顶边对准列表页角色名的顶边（字形对字形，
         // 而不是按钮对按钮——按钮的 padding/行距在两种页面上不一致，会造成错行）
         if (headerAlignRef && btn && btn.style.display !== 'none') {
@@ -1021,10 +969,9 @@ function alignHeaderControls(wrap) {
             if (prev) btn.style.setProperty('transform', prev, prevPrio);
             else btn.style.removeProperty('transform');
             if (nr && nr.bottom - nr.top > 0) {
-                const dyNote = headerAlignRef.nameTopY - nr.top;
-                if (lastNoteDy === null || Math.abs(dyNote - lastNoteDy) > 0.25) {
-                    forceInline(btn, { transform: 'translateY(' + dyNote.toFixed(2) + 'px)' });
-                    lastNoteDy = dyNote;
+                const needT = 'translateY(' + (headerAlignRef.nameTopY - nr.top).toFixed(2) + 'px)';
+                if (btn.style.getPropertyValue('transform') !== needT) {
+                    forceInline(btn, { transform: needT });
                 }
             }
         }
