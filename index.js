@@ -244,16 +244,15 @@
  *   1. 按用户新提供的三张样本（冼兆庭/厉承修/柳谕迟）重定墨迹高：19.5px → 18.5px
  *      （实测名字实心墨迹 y=91.0~109.5），图标底边与名字最下方逐像素重合。
  *
- * v2.15.2（顶部图标改为“自绘覆盖层”，彻底不依赖 fork 头部 DOM）：
- *   1. 用户设备上 fork 重排了头部，旧版靠按钮/行盒选择器定位的路子整体失效——
- *      现改为插件自画一条固定定位图标层：三个图标（猫/羊驼/西柚）按样本全部定死，
- *      顶边 = 视口 y=91（角色名最上方）、高 18.5px，宽度按各自宽高比，
- *      图标中心 x = 61.25 / 219 / 285；
- *   2. 每个图标背后垫一块纯黑补丁（头部背景即纯黑），把 fork 自绘的旧图标盖掉，
- *      无论 fork 怎么改 DOM，用户看到的都只有本插件这三个对齐好的图标；
- *   3. 覆盖层 pointer-events:none，点击穿透到 fork 自己的按钮，功能完全不变；
- *   4. 详情页只显示猫（两页同位置 y=91）；备注第一行平移到 y=91（与列表页角色名同位置），
- *      回列表时自动清除位移；1.5 秒定时兜底幂等重刷。
+ * v2.15.3（按用户要求回退：参考 v2.14.11 的图标逻辑）：
+ *   1. 撤销 v2.15.2 的“自绘覆盖层”方案（黑色补丁与页面背景不一致，观感不符），
+ *      完整恢复 v2.14.11 的图标实现：猫/羊驼/西柚仍是注入到原按钮里的 span；
+ *   2. 对齐基准 = 名字所在位置的上下边距（h2 行盒的顶边/底边，不是字形墨迹）：
+ *      三个图标等比放大到该位置的高度（宽 = 高 × 各自宽高比），顶边/底边与位置贴合；
+ *   3. 幂等采用“比对元素当前实际样式，不一致才重写”（v2.14.11 修复版），
+ *      兜底尺寸覆盖后也能立即写回正确值；
+ *   4. 详情页复用列表页基准（两页同位置），备注第一行与列表页角色名同位置；
+ *      1.5 秒定时兜底 + rAF 即时自校准。
  */
 
 import {
@@ -491,6 +490,7 @@ function buildHeader() {
             if (el) anchor = el;
         }
         if (importBtn) {
+            ensureImportIcon(importBtn);
             forceInline(importBtn, { alignSelf: 'center', marginTop: '0', position: 'relative', top: '-0.25px' });
         }
         if (externalBtn) {
@@ -543,6 +543,8 @@ function buildHeader() {
             class: 'card-feed-menu-btn',
             title: '更多',
         });
+        const fruitSpan = $('<span>', { class: 'ccg-menu-icon' }).html(CCG_GRAPEFRUIT_SVG);
+        btn.append(fruitSpan);
         const menu = $('<div>', { id: 'card-feed-menu', class: 'card-feed-menu' });
 
         // 菜单稍后插到“···”按钮后面（见下方），这样展开时正好紧贴在顶部按钮行之下
@@ -806,142 +808,234 @@ function setSelectedChLabel(text, wrap) {
         // fork 包装过、找不到 h2：不动文字（fork 自己渲染），只确保可见并继续对齐
         forceInline(btn, { display: text ? 'inline-flex' : 'none' });
     }
+    currentHeaderMode = wrap ? 'detail' : 'list';
+    // 小猫图标顶锚定（两页基础位置一致），再用运行时量测做垂直居中/同位置校正
     const listBtn = document.getElementById('rm_button_characters');
     if (listBtn) forceInline(listBtn, {
         alignSelf: 'flex-start',
         marginTop: '0',
     });
-    ccgUpdateIconLayer(!!wrap);
-    if (wrap) ccgAlignNote();
-    // 酒馆 fork 可能在随后异步重绘头部，补一次重绘，保证最终对齐
+    alignHeaderControls(wrap);
+    // 酒馆 fork 可能在随后异步重绘头部，补一次自校准，保证最终对齐
     if (typeof requestAnimationFrame === 'function') {
-        requestAnimationFrame(() => {
-            ccgUpdateIconLayer(isEditorOpen());
-            if (isEditorOpen()) ccgAlignNote();
-            else ccgClearNote();
-        });
+        requestAnimationFrame(() => alignHeaderControls(wrap));
     }
 }
 
-/* ==================== 顶部图标覆盖层（v2.15.2 全新方案：不依赖 fork DOM） ====================
-   用户设备上 fork 已重排头部（按钮/容器结构都变了），旧版靠 DOM 选择器找按钮、量行盒的
-   路子彻底失效。v2.15.2 改为“自绘覆盖层”：插件自己画一条固定定位的图标层——
-   - 三个图标（猫/羊驼/西柚）按用户样本定死：图案顶边 = 视口 y=91（= 角色名最上方）、
-     高 18.5px（= 角色名墨迹高），宽度按各自宽高比；图标中心 x = 61.25 / 219 / 285
-     （冼兆庭/厉承修/柳谕迟 样本实测的头部图标位置）；
-   - 每个图标背后垫一块纯黑补丁（头部背景就是纯黑），把 fork 画的旧图标盖住——
-     无论 fork 怎么改 DOM，用户看到的都只有我们这三个对齐好的图标；
-   - 覆盖层 pointer-events:none：点击穿透到 fork 自己的按钮，功能完全不变；
-   - 详情页只显示猫（两页同一位置 y=91）；备注第一行平移到 y=91（与列表页角色名同位置）。
-   没有探测、没有量测：位置全部定死，只有显示/隐藏随页面切换。 */
+/* 把三条横线按钮的图标换成「猫猫的猫」小猫图标（与卡片收藏按钮同款，内联 SVG）。
+   只追加、不清空按钮：fork 重绘出来的旧图标交给 style.css 隐藏，互不打架。
+   幂等：已注入过就跳过。 */
+function ensureCatIcon(listBtn) {
+    if (!listBtn) return;
+    let cat = listBtn.querySelector('.ccg-cat-icon');
+    if (!cat) {
+        cat = document.createElement('span');
+        cat.className = 'ccg-cat-icon';
+        cat.innerHTML = CCG_FAV_CAT_SVG;
+        listBtn.appendChild(cat);
+    }
+    // 每次都重新断言 viewBox / 描边（幂等）：插件热重载时旧 span 可能还在，
+    // 若其 svg 是旧版未收紧的 viewBox，这里能直接修正，无需刷新页面。
+    const svg = cat.querySelector('svg');
+    if (svg) {
+        svg.setAttribute('stroke-width', '2.2');
+        svg.setAttribute('viewBox', CCG_CAT_VIEWBOX);
+    }
+}
 
-/* 名字墨迹位置（视口 css y，用户样本实测定死）：
-   冼兆庭/厉承修/柳谕迟 三个名字的实心墨迹都是 y=91.0~109.5 */
-const CCG_INK_TOP_Y = 91;
-const CCG_INK_H = 18.5;
-/* 三个图标的图案宽高比（viewBox 已收紧到图案本身） */
+/* 导入按钮的图标换成羊驼（v2.14.9，与小猫同源实心剪影）。
+   只追加、不清空：fork 重绘出来的旧图标交给 style.css 隐藏，互不打架；幂等。 */
+function ensureImportIcon(importBtn) {
+    if (!importBtn || importBtn.querySelector('.ccg-import-icon')) return;
+    const sp = document.createElement('span');
+    sp.className = 'ccg-import-icon';
+    sp.innerHTML = CCG_ALPACA_SVG;
+    importBtn.appendChild(sp);
+}
+
+/* 小猫初始兜底大小：跟随角色名字号（≈1.25 × 字号）；
+   实际大小与位置随后由 alignHeaderControls 按角色名文字框精确设定
+   （顶边=名字顶边、底边=名字底边）。 */
+function sizeCatIcon(listBtn) {
+    ensureCatIcon(listBtn);
+    const cat = listBtn.querySelector('.ccg-cat-icon');
+    if (!cat) return;
+    let sz = 14;
+    const nameBtn = document.getElementById('rm_button_selected_ch');
+    if (nameBtn) {
+        try {
+            const fs = parseFloat(getComputedStyle(nameBtn).fontSize);
+            if (Number.isFinite(fs) && fs > 0) sz = fs;
+        } catch (e) {
+            /* 忽略，退回默认 14px */
+        }
+    }
+    const px = Math.max(14, Math.round(sz * 1.25 * 10) / 10).toFixed(1);
+    forceInline(cat, { width: px + 'px', height: px + 'px' });
+}
+
+/* 运行时自校准对齐（替代写死偏移）：
+   - 列表页：猫/羊驼/西柚按“角色名占位框”对齐（跟猫一样）——图案等比放大到名字位置高度，
+     顶边 = 名字位置顶边、底边 = 名字位置底边（h2 行盒，不是字形墨迹）。记录基准；
+   - 详情页：三个图标保持列表页基准的位置与大小（两页零位移），备注第一行与角色名同位置。
+   幂等设计：量位置时先排除已加的 transform（量完立刻还原，不产生闪烁），
+   算出偏移与上一次一致（≤0.25px）就不重复写样式——定时自校准不会引起跳动。 */
+let headerAlignRef = null; // { nameTopY, nameBottomY, nameCenterY, nameH } 相对视口，px
+let currentHeaderMode = 'list';
+
+/* 顶部三个图标的图案宽高比（viewBox 已收紧到图案本身）：
+   猫 24:13.9、羊驼 675.84:894.29、西柚 511.15:429.23。“跟猫一样”的对齐方式：
+   图案等比放大到名字高度，顶边 = 名字顶边、底边 = 名字底边，宽 = 高 × 宽高比。 */
 const CCG_ICON_ASPECTS = { cat: 24 / 13.9, alpaca: 675.84 / 894.29, grapefruit: 511.15 / 429.23 };
-/* 每个图标的配置：svg、图标中心 x、黑补丁范围 [x0, y0, x1, y1]（覆盖 fork 旧图标） */
-const CCG_ICONS = [
-    { key: 'cat', svg: CCG_FAV_CAT_SVG, cx: 61.25, patch: [28, 87, 93, 142] },
-    { key: 'alpaca', svg: CCG_ALPACA_SVG, cx: 219, patch: [201, 87, 238, 133] },
-    { key: 'grapefruit', svg: CCG_GRAPEFRUIT_SVG, cx: 285, patch: [263, 87, 310, 133] },
-];
+/* 幂等：各元素当前实际样式即状态，无需另存记录 */
 
-/* 覆盖层容器与每个图标的补丁/图标元素（幂等创建） */
-function ccgEnsureIconLayer() {
-    let layer = document.getElementById('ccg-icon-layer');
-    if (!layer) {
-        layer = document.createElement('div');
-        layer.id = 'ccg-icon-layer';
-        forceInline(layer, {
-            position: 'fixed', top: '0', left: '0', width: '0', height: '0',
-            zIndex: '2147483000', pointerEvents: 'none', margin: '0', padding: '0',
-            border: 'none', background: 'transparent',
-        });
-        document.body.appendChild(layer);
+/* 量取元素不含 transform 的基础位置（暂存并清掉 transform，量完立即还原，
+   同一 JS 任务内不会触发重绘，用户看不到闪烁） */
+function baseRect(el) {
+    const prev = el.style.getPropertyValue('transform');
+    const prevPrio = el.style.getPropertyPriority('transform');
+    el.style.setProperty('transform', 'none');
+    const r = el.getBoundingClientRect();
+    if (prev) {
+        el.style.setProperty('transform', prev, prevPrio);
+    } else {
+        el.style.removeProperty('transform');
     }
-    for (const ic of CCG_ICONS) {
-        if (!layer.querySelector('.ccg-ov-patch-' + ic.key)) {
-            const p = document.createElement('div');
-            p.className = 'ccg-ov-patch ccg-ov-patch-' + ic.key;
-            forceInline(p, { position: 'absolute', background: '#000', margin: '0', padding: '0', border: 'none' });
-            layer.appendChild(p);
+    return r;
+}
+
+/* 角色名占位框（对齐基准 = 名字所在位置的上下边距，不是字形墨迹本身）：
+   取 h2 的行盒（line box）——名字在顶栏里占据的那行空间的顶边/底边；
+   图标与备注都以它为基准：顶边 = 名字位置顶边、底边 = 名字位置底边。
+   失败时退回按钮盒。 */
+function nameBoxRect(btn) {
+    const h2 = btn && btn.querySelector('h2');
+    const el = h2 || btn;
+    if (!el) return null;
+    const er = el.getBoundingClientRect();
+    if (er.width && er.height) return { top: er.top, bottom: er.bottom };
+    return null;
+}
+
+/* 在“清除按钮 transform”的前提下量取元素位置（保证幂等、不会震荡） */
+function clearTransformMeasure(btnEl, el) {
+    const prev = btnEl.style.getPropertyValue('transform');
+    const prevPrio = btnEl.style.getPropertyPriority('transform');
+    btnEl.style.setProperty('transform', 'none');
+    const r = el.getBoundingClientRect();
+    if (prev) btnEl.style.setProperty('transform', prev, prevPrio);
+    else btnEl.style.removeProperty('transform');
+    return r;
+}
+
+/* 通用对齐（猫/羊驼/西柚同规则）：图案等比放大到名字占位高度（宽 = 高 × 宽高比），
+   顶边 = 名字位置顶边、底边 = 名字位置底边；测量时清除按钮自身 transform。
+   幂等：直接比对元素当前实际样式，不一致才重写——这样即使其他步骤
+   （如 sizeCatIcon 的兜底尺寸）在每轮把它覆盖掉，也能立即写回正确值。 */
+function applyIconAlign(btnEl, span, ref, aspect) {
+    if (!ref || !btnEl) return;
+    const nameH = ref.nameBottomY - ref.nameTopY;
+    if (nameH >= 8) {
+        const wPx = Math.max(12, Math.round(nameH * aspect * 10) / 10).toFixed(1) + 'px';
+        const hPx = Math.max(12, Math.round(nameH * 10) / 10).toFixed(1) + 'px';
+        if (span.style.getPropertyValue('width') !== wPx || span.style.getPropertyValue('height') !== hPx) {
+            forceInline(span, { width: wPx, height: hPx });
         }
-        if (!layer.querySelector('.ccg-ov-icon-' + ic.key)) {
-            const s = document.createElement('span');
-            s.className = 'ccg-ov-icon ccg-ov-icon-' + ic.key;
-            s.innerHTML = ic.svg;
-            forceInline(s, {
-                position: 'absolute', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                margin: '0', padding: '0', border: 'none', lineHeight: '0',
-                color: 'var(--SmartThemeBodyColor, #d3d3d3)',
-            });
-            const svgEl = s.querySelector('svg');
-            if (svgEl) forceInline(svgEl, { display: 'block', width: '100%', height: '100%' });
-            layer.appendChild(s);
+    }
+    const spr = clearTransformMeasure(btnEl, span);
+    if (!spr.width || !spr.height) return;
+    const needT = 'translateY(' + (ref.nameTopY - spr.top).toFixed(2) + 'px)';
+    if (btnEl.style.getPropertyValue('transform') !== needT) {
+        forceInline(btnEl, { transform: needT });
+    }
+}
+
+function alignHeaderControls(wrap) {
+    const listBtn = document.getElementById('rm_button_characters');
+    const btn = document.getElementById('rm_button_selected_ch');
+    const importBtn = document.getElementById('character_import_button');
+    const menuBtn = document.getElementById('card-feed-menu-btn');
+    if (!listBtn) return;
+    ensureCatIcon(listBtn);
+    sizeCatIcon(listBtn);
+    if (importBtn) ensureImportIcon(importBtn);
+    const cat = listBtn.querySelector('.ccg-cat-icon');
+    const alpacaIc = importBtn && importBtn.querySelector('.ccg-import-icon');
+    const fruitIc = menuBtn && menuBtn.querySelector('.ccg-menu-icon');
+
+    if (!wrap) {
+        // 列表页：以当前可见角色名的字形框为基准（先清掉详情页遗留的位移，再量真实位置）
+        if (btn) forceInline(btn, { transform: 'none' });
+        if (btn && btn.style.display !== 'none') {
+            const nr = nameBoxRect(btn);
+            if (nr && nr.bottom - nr.top > 0) {
+                headerAlignRef = {
+                    nameTopY: nr.top,
+                    nameBottomY: nr.bottom,
+                    nameCenterY: nr.top + (nr.bottom - nr.top) / 2,
+                    nameH: nr.bottom - nr.top,
+                };
+            }
+        }
+        applyIconAlign(listBtn, cat, headerAlignRef, CCG_ICON_ASPECTS.cat);
+        if (alpacaIc && importBtn && importBtn.style.display !== 'none') {
+            applyIconAlign(importBtn, alpacaIc, headerAlignRef, CCG_ICON_ASPECTS.alpaca);
+        }
+        if (fruitIc && menuBtn && menuBtn.style.display !== 'none') {
+            applyIconAlign(menuBtn, fruitIc, headerAlignRef, CCG_ICON_ASPECTS.grapefruit);
+        }
+        return;
+    }
+
+    // 详情页：优先复用列表页基准（两页图标同一位置、同一大小）；
+    // 若没有基准（未经过列表页），退化为与备注文字框对齐
+    let ref = headerAlignRef;
+    if (!ref && btn && btn.style.display !== 'none') {
+        const prev = btn.style.getPropertyValue('transform');
+        const prevPrio = btn.style.getPropertyPriority('transform');
+        btn.style.setProperty('transform', 'none');
+        const nr = nameBoxRect(btn);
+        if (prev) btn.style.setProperty('transform', prev, prevPrio);
+        else btn.style.removeProperty('transform');
+        if (nr && nr.bottom - nr.top > 0) {
+            ref = {
+                nameTopY: nr.top,
+                nameBottomY: nr.bottom,
+                nameCenterY: nr.top + (nr.bottom - nr.top) / 2,
+                nameH: nr.bottom - nr.top,
+            };
+        }
+    }
+    if (ref) {
+        applyIconAlign(listBtn, cat, ref, CCG_ICON_ASPECTS.cat);
+        // 备注：让备注文字本身的字形框顶边对准列表页角色名的顶边（字形对字形，
+        // 而不是按钮对按钮——按钮的 padding/行距在两种页面上不一致，会造成错行）
+        if (headerAlignRef && btn && btn.style.display !== 'none') {
+            const prev = btn.style.getPropertyValue('transform');
+            const prevPrio = btn.style.getPropertyPriority('transform');
+            btn.style.setProperty('transform', 'none');
+            const nr = nameBoxRect(btn);
+            if (prev) btn.style.setProperty('transform', prev, prevPrio);
+            else btn.style.removeProperty('transform');
+            if (nr && nr.bottom - nr.top > 0) {
+                const needT = 'translateY(' + (headerAlignRef.nameTopY - nr.top).toFixed(2) + 'px)';
+                if (btn.style.getPropertyValue('transform') !== needT) {
+                    forceInline(btn, { transform: needT });
+                }
+            }
         }
     }
 }
 
-/* 每轮刷新覆盖层：补丁与图标都按定死坐标摆放；详情页只显示猫 */
-function ccgUpdateIconLayer(isDetail) {
-    ccgEnsureIconLayer();
-    for (const ic of CCG_ICONS) {
-        const p = document.querySelector('.ccg-ov-patch-' + ic.key);
-        const s = document.querySelector('.ccg-ov-icon-' + ic.key);
-        if (!p || !s) continue;
-        const show = !isDetail || ic.key === 'cat';
-        forceInline(p, {
-            display: show ? 'block' : 'none',
-            left: ic.patch[0] + 'px', top: ic.patch[1] + 'px',
-            width: (ic.patch[2] - ic.patch[0]) + 'px', height: (ic.patch[3] - ic.patch[1]) + 'px',
-        });
-        const w = CCG_INK_H * CCG_ICON_ASPECTS[ic.key];
-        forceInline(s, {
-            display: show ? 'flex' : 'none',
-            left: (ic.cx - w / 2) + 'px', top: CCG_INK_TOP_Y + 'px',
-            width: w + 'px', height: CCG_INK_H + 'px',
-        });
-    }
-}
-
-/* 备注第一行与角色名同位置：把备注按钮整体平移，使备注墨迹顶 = y=91
-   （备注盒与名字盒同一套行高，墨迹同样在盒顶 +17.5px；幂等） */
-function ccgAlignNote() {
-    const btn = document.getElementById('rm_button_selected_ch');
-    if (!btn || btn.style.display === 'none') return;
-    const prev = btn.style.getPropertyValue('transform');
-    const prevPrio = btn.style.getPropertyPriority('transform');
-    btn.style.setProperty('transform', 'none');
-    const nr = btn.getBoundingClientRect();
-    if (prev) btn.style.setProperty('transform', prev, prevPrio);
-    else btn.style.removeProperty('transform');
-    if (!nr.width || !nr.height) return;
-    const needT = 'translateY(' + (CCG_INK_TOP_Y - (nr.top + 17.5)).toFixed(2) + 'px)';
-    if (btn.style.getPropertyValue('transform') !== needT) {
-        forceInline(btn, { transform: needT });
-    }
-}
-
-/* 列表页清除备注按钮的位移（详情→列表切换后不能残留，否则角色名会被带偏） */
-function ccgClearNote() {
-    const btn = document.getElementById('rm_button_selected_ch');
-    if (!btn) return;
-    const t = btn.style.getPropertyValue('transform');
-    if (t && /^translateY\(/.test(t)) {
-        btn.style.removeProperty('transform');
-    }
-}
-
-/* 定时兜底：每 1.5 秒重刷覆盖层与备注（幂等，不会跳动） */
+/* 定时自校准兜底：酒馆 fork 异步重绘头部时会覆盖 inline 样式。
+   每 1.5 秒按当前页（列表/详情）重新对齐一次；对齐是幂等的——
+   位置没变化就不会重写样式，不会引起图标上下跳动。 */
 if (typeof setInterval === 'function') {
     setInterval(() => {
-        ccgUpdateIconLayer(isEditorOpen());
-        if (isEditorOpen()) ccgAlignNote();
-        else ccgClearNote();
+        alignHeaderControls(currentHeaderMode === 'detail');
     }, 1500);
 }
+
 
 /* 顶部 导入角色卡 / 收纳（···）按钮：列表页显示，详情（编辑器）页隐藏。
    外链导入已并入收纳菜单，按钮本体始终隐藏（功能由菜单代触发）。 */
