@@ -211,6 +211,12 @@
  *   2. 墨迹测量用“基线探针（0 宽 inline-block 底边 = 行基线）+ SVG <text> getBBox()”，
  *      SVG 与页面共用同一套字体匹配，比 canvas 更贴近真实渲染，且夹在 1em 内防回退；
  *   3. 图标顶边 = 名字墨迹顶边、底边 = 名字墨迹底边，备注同样改为墨迹顶边对齐。
+ *
+ * v2.14.13：
+ *   1. 按用户提供的实测样本定死对齐基准，不再做任何运行时探测（无探针/canvas/SVG 测量）：
+ *      名字墨迹顶边 = h2 盒顶 + 17.5px、墨迹高 19.5px（CCG_NAME_INK_TOP / CCG_NAME_INK_H）；
+ *   2. 猫耳朵尖对齐名字最上方、猫下方横线对齐名字最下方；羊驼、西柚同规则；
+ *   3. 备注墨迹顶边对齐角色名墨迹顶边（同一组常量）。
  */
 
 import {
@@ -834,8 +840,8 @@ function sizeCatIcon(listBtn) {
 
 /* 运行时自校准对齐（替代写死偏移）：
    - 列表页：猫/羊驼/西柚按“角色名三个字的墨迹上下边距”对齐（跟猫一样）——图案等比放大到
-     名字墨迹高度，顶边 = 名字墨迹顶边、底边 = 名字墨迹底边（基线 + SVG bbox 实测，
-     不是行盒——行盒在部分主题里非常高）。记录基准；
+     名字墨迹高度，顶边 = 名字墨迹顶边、底边 = 名字墨迹底边。墨迹框不用任何运行时探测，
+     按用户设备实测样本定死（盒顶 +17.5px 起、高 19.5px）。记录基准；
    - 详情页：三个图标保持列表页基准的位置与大小（两页零位移），备注第一行与角色名同位置。
    幂等设计：量位置时先排除已加的 transform（量完立刻还原，不产生闪烁），
    算出偏移与上一次一致（≤0.25px）就不重复写样式——定时自校准不会引起跳动。 */
@@ -864,79 +870,22 @@ function baseRect(el) {
 }
 
 /* 角色名墨迹框（对齐基准 = “角色名字”这三个字实际的上下边距，即字形的墨迹）：
-   既不是行盒、也不是按钮盒——有些主题里 h2 的行盒会非常高（文字只在中间一行），
-   按行盒对齐图标会大得离谱。这里精确测量文字的墨迹顶/底：
-   1) 基线：向 h2 里临时塞一个 0 宽 inline-block（空盒基线 = 它的底边，
-      垂直对齐 baseline 时其底边正好坐在本行基线上），量完立即移除，同任务内无闪烁；
-   2) 墨迹：用与 h2 相同字体的隐藏 SVG <text> 画同一段文字，getBBox() 得到相对基线的
-      墨迹顶/底。SVG 与页面共用同一套字体匹配，不会像 canvas 那样可能回退到别的字体；
-   3) 墨迹框 = 基线 + bbox，并夹在 1em 内；测量失败时退化：基线 - 0.92em ~ 基线 + 0.08em。
-   全部失败时退回按钮盒。 */
+   不做任何运行时探测（无探针、无 canvas、无 SVG 测量）——按用户设备实测样本定死：
+   名字所在盒（h2 行盒）高 52.5px，而名字三个字的墨迹只占中间 19.5px：
+   墨迹顶边 = 盒顶 + 17.5px，墨迹底边 = 盒顶 + 17.5 + 19.5 = 盒底 - 15.5px。
+   图标与备注都以这个定死的墨迹框为基准：顶边/底边分别对齐名字字形的顶/底。
+   （若更换主题导致字号/行高变化，改下面两个常量即可。） */
+const CCG_NAME_INK_TOP = 17.5; /* 名字墨迹顶边距 h2 盒顶的固定偏移（css px，实测） */
+const CCG_NAME_INK_H = 19.5;   /* 名字墨迹高度（css px，实测） */
+
 function nameBoxRect(btn) {
     const h2 = btn && btn.querySelector('h2');
     const el = h2 || btn;
     if (!el) return null;
-    const text = (el.textContent || '').trim();
-    if (!text) {
-        const er = el.getBoundingClientRect();
-        return (er.width && er.height) ? { top: er.top, bottom: er.bottom } : null;
-    }
-    try {
-        const cs = getComputedStyle(el);
-        const fs = parseFloat(cs.fontSize) || 16;
-        let baseline = null;
-        const probe = document.createElement('span');
-        probe.setAttribute('aria-hidden', 'true');
-        probe.style.cssText = 'display:inline-block;width:0;overflow:hidden;line-height:normal;font:inherit;vertical-align:baseline;border:0;padding:0;margin:0;pointer-events:none;';
-        el.appendChild(probe);
-        try {
-            const pr = probe.getBoundingClientRect();
-            if (pr.height > 0) baseline = pr.bottom;
-        } catch (e) { /* 继续走退化 */ }
-        probe.remove();
-        let inkTop = null;
-        let inkBottom = null;
-        try {
-            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            svg.setAttribute('width', '2000');
-            svg.setAttribute('height', '2000');
-            svg.style.cssText = 'position:absolute;left:-9999px;top:-9999px;';
-            const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-            t.setAttribute('x', '100');
-            t.setAttribute('y', '100');
-            t.setAttribute('font', cs.font);
-            if (cs.letterSpacing && cs.letterSpacing !== 'normal') t.setAttribute('letter-spacing', cs.letterSpacing);
-            t.textContent = text;
-            svg.appendChild(t);
-            document.body.appendChild(svg);
-            try {
-                const bb = t.getBBox();
-                if (bb && bb.height > 0) {
-                    inkTop = Math.max(bb.y, -fs);
-                    inkBottom = Math.min(bb.y + bb.height, fs * 0.15);
-                }
-            } catch (e) { /* 继续走退化 */ }
-            svg.remove();
-        } catch (e) { /* 继续走退化 */ }
-        if (baseline !== null) {
-            if (inkTop !== null && inkBottom !== null && inkBottom > inkTop) {
-                const top = baseline + inkTop;
-                const bottom = baseline + inkBottom;
-                const er = el.getBoundingClientRect();
-                if (bottom - top <= fs * 1.05 + 0.5 && top > er.top - fs * 0.3) {
-                    return { top: top, bottom: bottom };
-                }
-            }
-            return { top: baseline - fs * 0.92, bottom: baseline + fs * 0.08 };
-        }
-        if (inkTop !== null && inkBottom !== null && inkBottom > inkTop) {
-            const er = el.getBoundingClientRect();
-            const h = inkBottom - inkTop;
-            return { top: er.top + (er.height - h) / 2, bottom: er.top + (er.height - h) / 2 + h };
-        }
-    } catch (e) { /* 继续走按钮盒退化 */ }
     const er = el.getBoundingClientRect();
-    return (er.width && er.height) ? { top: er.top, bottom: er.bottom } : null;
+    if (!er.width || !er.height) return null;
+    const top = er.top + CCG_NAME_INK_TOP;
+    return { top: top, bottom: top + CCG_NAME_INK_H };
 }
 
 /* 在“清除按钮 transform”的前提下量取元素位置（保证幂等、不会震荡） */
