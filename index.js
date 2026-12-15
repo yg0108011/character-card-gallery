@@ -883,13 +883,13 @@ function nameBoxRect(btn) {
 }
 
 /* 在“清除按钮 transform”的前提下量取元素位置（保证幂等、不会震荡） */
-function clearTransformMeasure(listBtn, el) {
-    const prev = listBtn.style.getPropertyValue('transform');
-    const prevPrio = listBtn.style.getPropertyPriority('transform');
-    listBtn.style.setProperty('transform', 'none');
+function clearTransformMeasure(btnEl, el) {
+    const prev = btnEl.style.getPropertyValue('transform');
+    const prevPrio = btnEl.style.getPropertyPriority('transform');
+    btnEl.style.setProperty('transform', 'none');
     const r = el.getBoundingClientRect();
-    if (prev) listBtn.style.setProperty('transform', prev, prevPrio);
-    else listBtn.style.removeProperty('transform');
+    if (prev) btnEl.style.setProperty('transform', prev, prevPrio);
+    else btnEl.style.removeProperty('transform');
     return r;
 }
 
