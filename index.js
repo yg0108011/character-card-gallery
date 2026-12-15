@@ -188,6 +188,15 @@
  *      与小猫同源的实心剪影，viewBox 收紧到图案本身）；
  *   2. 三个图标统一“跟猫一样”的对齐规则：图案等比放大到角色名字形高度，
  *      顶边 = 名字顶边、底边 = 名字底边，宽度按各自宽高比（猫 24:13.9、羊驼 675.84:894.29、姆姆 18:20）。
+ *
+ * v2.14.10：
+ *   1. 名字字形框改用 canvas 实际墨迹扫描（ink）：字体度量盒（actualBoundingBox）比肉眼
+ *      看到的字更高，导致三个图标偏大——现在按真实墨迹高度对齐，图标顶边/底边与
+ *      名字可见的上下边重合；
+ *   2. 猫的 viewBox 收紧直接内置进 SVG 常量，且每次校准都会重新断言（插件热重载、
+ *      旧 span 残留时也能自愈，无需刷新页面）；
+ *   3. 详情页备注改为“字形顶边对齐角色名顶边”（字形对字形），修复备注与角色名
+ *      不在同一行的问题（此前对齐的是按钮盒子，padding/行距造成错位）。
  */
 
 import {
@@ -338,11 +347,11 @@ function getFullAvatarUrl(character) {
 }
 
 /* 收藏按钮用的小猫图标（取自「猫猫的猫」底部触发器“默认小猫”，内联 SVG） */
-const CCG_FAV_CAT_SVG = '<svg viewBox="0 1.6 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" stroke="none" d="M3.309 5.116a.87.87 0 0 1 .958.24L7.369 8.89h9.262l3.102-3.536a.867.867 0 0 1 1.52.573v7.807H24v1.735h-4.482V8.232l-1.842 2.099a.87.87 0 0 1-.652.295H6.976a.87.87 0 0 1-.652-.295l-1.842-2.1v7.239H0v-1.735h2.747V5.928c0-.362.224-.685.562-.812m16.209 12.089H24v1.735h-4.482zM0 17.205h4.482v1.735H0zm9.253-2.892a1.157 1.157 0 1 1-2.314 0a1.157 1.157 0 0 1 2.314 0m7.807 0a1.157 1.157 0 1 1-2.313 0a1.157 1.157 0 0 1 2.313 0"/></svg>';
+const CCG_FAV_CAT_SVG = '<svg viewBox="0 5.05 24 13.9" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" stroke="none" d="M3.309 5.116a.87.87 0 0 1 .958.24L7.369 8.89h9.262l3.102-3.536a.867.867 0 0 1 1.52.573v7.807H24v1.735h-4.482V8.232l-1.842 2.099a.87.87 0 0 1-.652.295H6.976a.87.87 0 0 1-.652-.295l-1.842-2.1v7.239H0v-1.735h2.747V5.928c0-.362.224-.685.562-.812m16.209 12.089H24v1.735h-4.482zM0 17.205h4.482v1.735H0zm9.253-2.892a1.157 1.157 0 1 1-2.314 0a1.157 1.157 0 0 1 2.314 0m7.807 0a1.157 1.157 0 1 1-2.313 0a1.157 1.157 0 0 1 2.313 0"/></svg>';
 
 /* 小猫图案在 viewBox 里的真实范围（栅格化实测）：x 0~24、y 5.05~18.95。
    原 viewBox“0 1.6 24 24”下半截是空的，直接等比放大会让可见的猫偏小。
-   注入时把 viewBox 收紧到图案本身，猫盒的“顶边/底边”才等于图案的顶边/底边。 */
+   viewBox 已直接收紧进上面的 SVG（猫耳尖 = 图案顶边、最下方横线 = 图案底边）。 */
 const CCG_CAT_VIEWBOX = '0 5.05 24 13.9';
 
 /* 导入按钮图标：羊驼（取自「猫猫的猫」底部触发器图标库，与小猫同源、同为实心剪影），
@@ -761,15 +770,19 @@ function setSelectedChLabel(text, wrap) {
    只追加、不清空按钮：fork 重绘出来的旧图标交给 style.css 隐藏，互不打架。
    幂等：已注入过就跳过。 */
 function ensureCatIcon(listBtn) {
-    if (!listBtn || listBtn.querySelector('.ccg-cat-icon')) return;
-    const cat = document.createElement('span');
-    cat.className = 'ccg-cat-icon';
-    cat.innerHTML = CCG_FAV_CAT_SVG;
-    listBtn.appendChild(cat);
+    if (!listBtn) return;
+    let cat = listBtn.querySelector('.ccg-cat-icon');
+    if (!cat) {
+        cat = document.createElement('span');
+        cat.className = 'ccg-cat-icon';
+        cat.innerHTML = CCG_FAV_CAT_SVG;
+        listBtn.appendChild(cat);
+    }
+    // 每次都重新断言 viewBox / 描边（幂等）：插件热重载时旧 span 可能还在，
+    // 若其 svg 是旧版未收紧的 viewBox，这里能直接修正，无需刷新页面。
     const svg = cat.querySelector('svg');
     if (svg) {
         svg.setAttribute('stroke-width', '2.2');
-        // 收紧 viewBox：让可见的猫图案充满猫盒（否则下半截空画布让猫显得小）
         svg.setAttribute('viewBox', CCG_CAT_VIEWBOX);
     }
 }
@@ -839,31 +852,51 @@ function baseRect(el) {
     return r;
 }
 
-/* 角色名文字的真实字形框（不是行盒！）：
-   用 canvas 量出文字的实际字形高度（actualBoundingBox），
+/* 角色名文字的真实字形框（不是行盒、也不是字体度量盒！）：
+   用 canvas 以完全相同的字体渲染文字并扫描实际墨迹（ink）的上下范围，
    再把它在 h2 行盒里上下居中，得到“冼兆庭”三个字本身的顶边/底边。
+   （actualBoundingBox 是字体度量值，往往比肉眼看到的字更高，导致图标偏大。）
    失败时退回 Range.getClientRects()，再退回 h2 行盒。 */
 function nameBoxRect(btn) {
     const h2 = btn && btn.querySelector('h2');
     const el = h2 || btn;
     if (!el) return null;
     let r = null;
-    const text = (h2 && h2.textContent) || '';
-    if (h2 && text && typeof document !== 'undefined') {
+    const text = (el.textContent || '').trim();
+    if (text && typeof document !== 'undefined') {
         try {
-            const cs = getComputedStyle(h2);
+            const cs = getComputedStyle(el);
             // 计算后的 font 简写里可能带 “/行高”，去掉它才合法
             const font = cs.font.replace(/\/\s*[^ ]+/, '');
             const canvas = document.createElement('canvas');
-            const ctx = canvas.getContext('2d');
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
             ctx.font = font;
             const m = ctx.measureText(text);
-            const glyphH = (m.actualBoundingBoxAscent || 0) + (m.actualBoundingBoxDescent || 0);
-            if (glyphH > 0) {
+            const w = Math.max(10, Math.ceil(m.width) + 8);
+            canvas.width = w;
+            canvas.height = 160;
+            ctx.font = font;
+            ctx.fillStyle = '#ffffff';
+            ctx.textBaseline = 'alphabetic';
+            ctx.fillText(text, 4, 100);
+            const data = ctx.getImageData(0, 0, w, 160).data;
+            let minY = -1;
+            let maxY = -1;
+            for (let y = 0; y < 160; y++) {
+                for (let x = 0; x < w; x++) {
+                    if (data[(y * w + x) * 4 + 3] > 30) {
+                        if (minY === -1) minY = y;
+                        maxY = y;
+                        break;
+                    }
+                }
+            }
+            if (minY >= 0) {
+                const inkH = maxY - minY + 1;
                 const er = el.getBoundingClientRect();
-                if (er.width && er.height) {
-                    const top = er.top + (er.height - glyphH) / 2;
-                    r = { top: top, bottom: top + glyphH };
+                if (er.width && er.height && inkH >= 4 && inkH < er.height * 1.5) {
+                    const top = er.top + (er.height - inkH) / 2;
+                    r = { top: top, bottom: top + inkH };
                 }
             }
         } catch (e) { r = null; }
@@ -978,9 +1011,16 @@ function alignHeaderControls(wrap) {
     }
     if (ref) {
         applyIconAlign(listBtn, cat, ref, CCG_ICON_ASPECTS.cat, catTrack);
+        // 备注：让备注文字本身的字形框顶边对准列表页角色名的顶边（字形对字形，
+        // 而不是按钮对按钮——按钮的 padding/行距在两种页面上不一致，会造成错行）
         if (headerAlignRef && btn && btn.style.display !== 'none') {
-            const nr = baseRect(btn);
-            if (nr.width && nr.height) {
+            const prev = btn.style.getPropertyValue('transform');
+            const prevPrio = btn.style.getPropertyPriority('transform');
+            btn.style.setProperty('transform', 'none');
+            const nr = nameBoxRect(btn);
+            if (prev) btn.style.setProperty('transform', prev, prevPrio);
+            else btn.style.removeProperty('transform');
+            if (nr && nr.bottom - nr.top > 0) {
                 const dyNote = headerAlignRef.nameTopY - nr.top;
                 if (lastNoteDy === null || Math.abs(dyNote - lastNoteDy) > 0.25) {
                     forceInline(btn, { transform: 'translateY(' + dyNote.toFixed(2) + 'px)' });
