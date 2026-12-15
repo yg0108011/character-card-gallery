@@ -224,6 +224,14 @@
  *      与名字按钮完全无关（猫/羊驼/西柚位置不再被 fork 的按钮结构影响）；
  *   2. 新增 MutationObserver：fork 重绘/替换头部按钮内容时下一帧立即重对齐，
  *      不再等 1.5 秒定时兜底（修复羊驼图标偶发停在默认位置的跳动）。
+ *
+ * v2.14.15：
+ *   1. 回到 v2.14.9 的对齐观感：图标围绕“角色名字”三个字的墨迹中心上下对称放置
+ *      （不再严格顶/底贴字，而是跟名字同中心），两页每次对齐都现量顶栏行盒，
+ *      行盒在哪一页图标就贴哪一页——列表/详情切换时图标跟角色名一起移动，零跳动；
+ *   2. 图标放大：高度 = 名字墨迹高 × 1.3 ≈ 25.4px（CCG_ICON_SCALE，想再大/再小只改这个数），
+ *      宽度仍按各自宽高比（猫约 1.73:1、羊驼约 0.76:1、西柚约 1.19:1）；
+ *   3. 备注（详情页）保持“字形顶边对字形顶边”：备注墨迹顶 = 行盒顶 +17.5px。
  */
 
 import {
@@ -852,7 +860,6 @@ function sizeCatIcon(listBtn) {
    - 详情页：三个图标保持列表页基准的位置与大小（两页零位移），备注第一行与角色名同位置。
    幂等设计：量位置时先排除已加的 transform（量完立刻还原，不产生闪烁），
    算出偏移与上一次一致（≤0.25px）就不重复写样式——定时自校准不会引起跳动。 */
-let headerAlignRef = null; // { nameTopY, nameBottomY, nameCenterY, nameH } 相对视口，px
 let currentHeaderMode = 'list';
 
 /* 顶部三个图标的图案宽高比（viewBox 已收紧到图案本身）：
@@ -884,9 +891,32 @@ function baseRect(el) {
    正好在盒顶 +17.5px 起、高 19.5px；若换主题导致字号/行高变化，改常量即可）。 */
 const CCG_NAME_INK_TOP = 17.5; /* 名字墨迹顶边距盒顶/行盒顶的固定偏移（css px，实测） */
 const CCG_NAME_INK_H = 19.5;   /* 名字墨迹高度（css px，实测） */
+const CCG_ICON_SCALE = 1.3;    /* 图标放大倍率：图标高 = 名字墨迹高 × 1.3（约 25.4px）。
+                                   v2.14.9 的对齐观感（图标围绕名字居中）用户满意，
+                                   这里在同一个中心点上等比放大；想再大/再小只改这个数即可 */
 
-/* 图标对齐基准：顶栏行盒 + 定死偏移（与名字按钮无关，fork 怎么动都不受影响） */
+/* 图标对齐基准（放大版）：与名字按钮无关，锚定顶栏行盒——
+   名字墨迹中心 = 行盒顶 + CCG_NAME_INK_TOP + CCG_NAME_INK_H/2，
+   图标围绕该中心上下对称放大到 CCG_NAME_INK_H × CCG_ICON_SCALE。
+   列表页/详情页每次对齐都现量行盒：行盒在哪一页，图标就贴在哪一页的角色名上，
+   两页之间角色名怎么移图标就怎么跟，零相对位移。 */
 function headerIconRef() {
+    const tabs = document.getElementById('right-nav-panel-tabs');
+    if (!tabs) return null;
+    const er = tabs.getBoundingClientRect();
+    if (!er.width || !er.height) return null;
+    const h = CCG_NAME_INK_H * CCG_ICON_SCALE;
+    const center = er.top + CCG_NAME_INK_TOP + CCG_NAME_INK_H / 2;
+    return {
+        nameTopY: center - h / 2,
+        nameBottomY: center + h / 2,
+        nameCenterY: center,
+        nameH: h,
+    };
+}
+
+/* 备注对齐基准（不放大）：名字墨迹框本身，顶边 = 行盒顶 + 17.5、高 19.5 */
+function headerInkRef() {
     const tabs = document.getElementById('right-nav-panel-tabs');
     if (!tabs) return null;
     const er = tabs.getBoundingClientRect();
@@ -952,57 +982,39 @@ function alignHeaderControls(wrap) {
     const fruitIc = menuBtn && menuBtn.querySelector('.ccg-menu-icon');
 
     if (!wrap) {
-        // 列表页：以当前可见角色名的字形框为基准（先清掉详情页遗留的位移，再量真实位置）
+        // 列表页：以顶栏行盒 + 定死偏移为基准（先清掉详情页遗留的位移，再量真实位置）
         if (btn) forceInline(btn, { transform: 'none' });
-        const nr = headerIconRef();
-        if (nr && nr.bottom - nr.top > 0) {
-            headerAlignRef = {
-                nameTopY: nr.top,
-                nameBottomY: nr.bottom,
-                nameCenterY: nr.top + (nr.bottom - nr.top) / 2,
-                nameH: nr.bottom - nr.top,
-            };
-        }
-        applyIconAlign(listBtn, cat, headerAlignRef, CCG_ICON_ASPECTS.cat);
+        const ref = headerIconRef();
+        applyIconAlign(listBtn, cat, ref, CCG_ICON_ASPECTS.cat);
         if (alpacaIc && importBtn && importBtn.style.display !== 'none') {
-            applyIconAlign(importBtn, alpacaIc, headerAlignRef, CCG_ICON_ASPECTS.alpaca);
+            applyIconAlign(importBtn, alpacaIc, ref, CCG_ICON_ASPECTS.alpaca);
         }
         if (fruitIc && menuBtn && menuBtn.style.display !== 'none') {
-            applyIconAlign(menuBtn, fruitIc, headerAlignRef, CCG_ICON_ASPECTS.grapefruit);
+            applyIconAlign(menuBtn, fruitIc, ref, CCG_ICON_ASPECTS.grapefruit);
         }
         return;
     }
 
-    // 详情页：优先复用列表页基准（两页图标同一位置、同一大小）；
-    // 若没有基准（未经过列表页），退化为与备注文字框对齐
-    let ref = headerAlignRef;
-    if (!ref) {
-        const nr = headerIconRef();
-        if (nr && nr.bottom - nr.top > 0) {
-            ref = {
-                nameTopY: nr.top,
-                nameBottomY: nr.bottom,
-                nameCenterY: nr.top + (nr.bottom - nr.top) / 2,
-                nameH: nr.bottom - nr.top,
-            };
-        }
-    }
+    // 详情页：同样以顶栏行盒为基准（每次现量：行盒在这一页，图标就贴这一页的角色名，
+    // 两页之间不会出现图标先跳一下再归位）
+    const ref = headerIconRef();
     if (ref) {
         applyIconAlign(listBtn, cat, ref, CCG_ICON_ASPECTS.cat);
-        // 备注：让备注文字本身的字形框顶边对准列表页角色名的顶边（字形对字形，
-        // 而不是按钮对按钮——按钮的 padding/行距在两种页面上不一致，会造成错行）
-        if (headerAlignRef && btn && btn.style.display !== 'none') {
-            const prev = btn.style.getPropertyValue('transform');
-            const prevPrio = btn.style.getPropertyPriority('transform');
-            btn.style.setProperty('transform', 'none');
-            const nr = nameBoxRect(btn);
-            if (prev) btn.style.setProperty('transform', prev, prevPrio);
-            else btn.style.removeProperty('transform');
-            if (nr && nr.bottom - nr.top > 0) {
-                const needT = 'translateY(' + (headerAlignRef.nameTopY - nr.top).toFixed(2) + 'px)';
-                if (btn.style.getPropertyValue('transform') !== needT) {
-                    forceInline(btn, { transform: needT });
-                }
+    }
+    // 备注：备注文字的字形顶边对准角色名墨迹顶边（字形对字形，
+    // 而不是按钮对按钮——按钮的 padding/行距在两种页面上不一致，会造成错行）
+    const ink = headerInkRef();
+    if (ink && btn && btn.style.display !== 'none') {
+        const prev = btn.style.getPropertyValue('transform');
+        const prevPrio = btn.style.getPropertyPriority('transform');
+        btn.style.setProperty('transform', 'none');
+        const nr = nameBoxRect(btn);
+        if (prev) btn.style.setProperty('transform', prev, prevPrio);
+        else btn.style.removeProperty('transform');
+        if (nr && nr.bottom - nr.top > 0) {
+            const needT = 'translateY(' + (ink.top - nr.top).toFixed(2) + 'px)';
+            if (btn.style.getPropertyValue('transform') !== needT) {
+                forceInline(btn, { transform: needT });
             }
         }
     }
