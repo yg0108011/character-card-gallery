@@ -11,6 +11,8 @@
    v2.14.2：三条横线/备注改 transform 逐像素校正（对齐不受酒馆 fork 包装容器影响）：
             三条横线与角色名垂直居中且两页同位置；详情页备注与列表页角色名同位置；
             导入/外链底部与名字底部对齐（重校为 -0.25px / +0.75px）；省略号再补 +0.5px。
+   v2.14.3：三条横线图标换成「猫猫的猫」小猫图标；对齐改为运行时量测自校准
+            （index.js 的 alignHeaderControls），不再用写死的像素偏移。
    ================================================================== */
 
 /* ---------- 只隐藏分页条 ---------- */
@@ -58,10 +60,14 @@
     display: none !important;
 }
 
-/* 三条横线（角色列表图标）：只保留图标、去掉边框底色，和“厉承修”同一行时字号对齐。
-   顶锚定（flex-start、margin-top 0）只是基础位置；最终与角色名垂直居中的精确校正
-   由 index.js 用 transform 完成（列表页 +8.1px、详情页 +1.1px），两页最终同一位置。 */
+/* 三条横线按钮（角色列表图标）：v2.14.3 起图标换成「猫猫的猫」小猫图标（index.js 注入），
+   只保留图标、去掉边框底色。顶锚定（flex-start、margin-top 0）只是基础位置；
+   与角色名垂直居中的精确校正由 index.js 运行时量测完成（列表/详情两页同位置）。 */
 #right-nav-panel-tabs #rm_button_characters {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    line-height: 0 !important;
     background: transparent !important;
     border: none !important;
     box-shadow: none !important;
@@ -74,6 +80,19 @@
     align-self: flex-start !important;
     color: var(--SmartThemeBodyColor) !important;
     font-size: calc(var(--mainFontSize) * 1.15) !important;
+}
+
+/* 顶部小猫图标：约等于角色名字号，描边加粗一点更清晰 */
+#right-nav-panel-tabs #rm_button_characters .ccg-cat-icon {
+    display: block !important;
+    width: 1.05em !important;
+    height: 1.05em !important;
+    line-height: 0 !important;
+}
+#right-nav-panel-tabs #rm_button_characters .ccg-cat-icon svg {
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
 }
 
 /* 角色详情（编辑器）页：行顶补上与列表页相同的偏移（实测 8px），

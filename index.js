@@ -146,6 +146,12 @@
  *      - 三条横线按钮在列表页与详情页落在完全相同的像素位置（切换零位移）；
  *      - 详情页备注第一行与列表页角色名同一位置；
  *      - 导入/外链图标最下方与角色名文字最下方对齐，收纳（···）上下居中。
+ *
+ * v2.14.3：
+ *   1. 三条横线按钮的图标换成「猫猫的猫」小猫图标（与卡片收藏按钮同款内联 SVG）；
+ *   2. 对齐不再用写死的像素偏移，改为运行时量测真实位置自校准：
+ *      - 列表页：小猫图标中心与角色名文字中心完全重合（垂直居中）；
+ *      - 详情页：小猫图标保持列表页同一位置（切换零位移），备注第一行与角色名同位置。
  */
 
 import {
@@ -635,14 +641,11 @@ function scrollToCard(chid) {
 /* 顶部“当前角色名”按钮（#rm_button_selected_ch 里的 h2）：
    列表页显示角色名（单行省略），角色详情（编辑器）显示角色备注（完整展示、可换行）；
    没有备注时整个按钮隐藏。
-   v2.14.2 说明：实测发现角色名/备注按钮会被酒馆 fork 移到它自己的包装容器里，
-   align-self 等 flex 属性对它不再生效（三条横线仍留在原行里、属性生效），
-   两页行高/基线又不一致，导致三条横线与名字错位、切换时位移。
-   改用 transform 逐像素校正（transform 不受父级布局影响，任何元素都生效），
-   校准值以 v2.14.1 在真机上的实测截图为基准：
-   - 列表页三条横线再下移 8.1px：三条横线中心与角色名中心完全重合；
-   - 详情页三条横线再下移 1.1px：与列表页落在同一像素位置（切换零位移）；
-   - 详情页备注上移 8px：备注第一行与列表页角色名顶边同一位置。 */
+   v2.14.3 说明：三条横线图标换成「猫猫的猫」小猫图标（ensureCatIcon），
+   对齐不再用写死的像素偏移，改为运行时量取真实位置（getBoundingClientRect）：
+   - 列表页：小猫图标中心 = 角色名文字中心（垂直居中），并记录基准位置；
+   - 详情页：小猫图标保持列表页同一位置（切换零位移）；备注第一行与列表页角色名同一位置。
+   这样无论酒馆 fork 怎么包装、字号怎么缩放，都在真机上自校准。 */
 function setSelectedChLabel(text, wrap) {
     const btn = document.getElementById('rm_button_selected_ch');
     const h2 = btn && btn.querySelector('h2');
@@ -657,7 +660,6 @@ function setSelectedChLabel(text, wrap) {
             maxWidth: '100%',
             alignSelf: 'flex-start',
             pointerEvents: 'none',
-            transform: 'translateY(-8px)',
         });
         forceInline(h2, {
             whiteSpace: 'normal',
@@ -673,7 +675,6 @@ function setSelectedChLabel(text, wrap) {
             maxWidth: '50%',
             alignSelf: 'flex-start',
             pointerEvents: 'auto',
-            transform: 'none',
         });
         forceInline(h2, {
             whiteSpace: 'nowrap',
@@ -683,13 +684,80 @@ function setSelectedChLabel(text, wrap) {
             maxWidth: '100%',
         });
     }
-    // 三条横线顶锚定 + 逐像素校正：与角色名垂直居中；列表/详情两页最终落在同一位置。
-    // （列表页基础位置再补 8.1px；详情页行顶已有 8px 补偿，只需再补 1.1px）
+    // 小猫图标顶锚定（两页基础位置一致），再用运行时量测做垂直居中/同位置校正
     if (listBtn) forceInline(listBtn, {
         alignSelf: 'flex-start',
         marginTop: '0',
-        transform: wrap ? 'translateY(1.1px)' : 'translateY(8.1px)',
     });
+    alignHeaderControls(wrap);
+    // 酒馆 fork 可能在随后异步重绘头部，补一次自校准，保证最终对齐
+    if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => alignHeaderControls(wrap));
+    }
+}
+
+/* 把三条横线按钮的图标换成「猫猫的猫」小猫图标（与卡片收藏按钮同款，内联 SVG）。
+   幂等：已换过就跳过；若酒馆 fork 事后重绘了按钮内容，再次调用会自动换回。 */
+function ensureCatIcon(listBtn) {
+    if (!listBtn || listBtn.querySelector('.ccg-cat-icon')) return;
+    listBtn.innerHTML = '';
+    const cat = document.createElement('span');
+    cat.className = 'ccg-cat-icon';
+    cat.innerHTML = CCG_FAV_CAT_SVG;
+    listBtn.appendChild(cat);
+    const svg = cat.querySelector('svg');
+    if (svg) svg.setAttribute('stroke-width', '2.2');
+}
+
+/* 运行时自校准对齐（替代 v2.14.2 的写死偏移）：
+   - 列表页：小猫图标中心与角色名中心重合，记录基准（名字中心/顶边）；
+   - 详情页：小猫图标保持列表页基准位置（两页零位移），备注第一行与角色名同位置。 */
+let headerAlignRef = null; // { nameCenterY, nameTopY } 相对视口，px
+
+function alignHeaderControls(wrap) {
+    const listBtn = document.getElementById('rm_button_characters');
+    const btn = document.getElementById('rm_button_selected_ch');
+    if (!listBtn) return;
+    ensureCatIcon(listBtn);
+    const cr = listBtn.getBoundingClientRect();
+    if (!cr.width || !cr.height) return;
+    const catCenterY = cr.top + cr.height / 2;
+
+    if (!wrap) {
+        // 列表页：以当前可见角色名为基准（先清掉详情页遗留的位移，再量真实位置）
+        if (btn) forceInline(btn, { transform: 'none' });
+        if (btn && btn.style.display !== 'none') {
+            const nr = btn.getBoundingClientRect();
+            if (nr.width && nr.height) {
+                headerAlignRef = { nameCenterY: nr.top + nr.height / 2, nameTopY: nr.top };
+            }
+        }
+        if (headerAlignRef) {
+            const dy = headerAlignRef.nameCenterY - catCenterY;
+            forceInline(listBtn, { transform: 'translateY(' + dy.toFixed(2) + 'px)' });
+        }
+        return;
+    }
+
+    // 详情页：优先复用列表页基准（两页小猫图标同一位置）；
+    // 若没有基准（未经过列表页），退化为与备注文字垂直居中
+    if (headerAlignRef) {
+        const dy = headerAlignRef.nameCenterY - catCenterY;
+        forceInline(listBtn, { transform: 'translateY(' + dy.toFixed(2) + 'px)' });
+        if (btn && btn.style.display !== 'none') {
+            const nr = btn.getBoundingClientRect();
+            if (nr.width && nr.height) {
+                const dyNote = headerAlignRef.nameTopY - nr.top;
+                forceInline(btn, { transform: 'translateY(' + dyNote.toFixed(2) + 'px)' });
+            }
+        }
+    } else if (btn && btn.style.display !== 'none') {
+        const nr = btn.getBoundingClientRect();
+        if (nr.width && nr.height) {
+            const dy = (nr.top + nr.height / 2) - catCenterY;
+            forceInline(listBtn, { transform: 'translateY(' + dy.toFixed(2) + 'px)' });
+        }
+    }
 }
 
 /* 顶部 导入角色卡 / 外链导入 / 收纳（···）按钮：列表页显示，详情（编辑器）页隐藏 */
