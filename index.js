@@ -173,6 +173,15 @@
  *   1. 小猫改为与角色名文字上下对齐：猫盒顶边 = 名字文字顶边、底边 = 名字文字底边
  *      （用 Range.getClientRects() 量取名字的真实字形框，猫盒为正方形、高度 = 名字高度）；
  *      详情页仍复用列表页基准，两页零位移。
+ *
+ * v2.14.8：
+ *   1. 修正猫的“可见尺寸”：猫图案在 viewBox 里只占上端 58%，导致 v2.14.7 的猫偏小。
+ *      现把 viewBox 收紧到图案本身，并按角色名真实字形框等比放大（宽 = 高 × 24/13.9），
+ *      图案顶边 = 名字顶边、底边 = 名字底边；
+ *   2. 名字字形框改用 canvas 实际字形度量（actualBoundingBox），不再用行盒；
+ *   3. 导入按钮图标换成纸飞机（底边对齐名字底边）；
+ *   4. 收纳按钮图标换成小鱼（中心对齐名字中心）；
+ *   5. 外链导入保持不变（仍在收纳菜单第一项，图标不变）。
  */
 
 import {
@@ -325,6 +334,17 @@ function getFullAvatarUrl(character) {
 /* 收藏按钮用的小猫图标（取自「猫猫的猫」底部触发器“默认小猫”，内联 SVG） */
 const CCG_FAV_CAT_SVG = '<svg viewBox="0 1.6 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" stroke="none" d="M3.309 5.116a.87.87 0 0 1 .958.24L7.369 8.89h9.262l3.102-3.536a.867.867 0 0 1 1.52.573v7.807H24v1.735h-4.482V8.232l-1.842 2.099a.87.87 0 0 1-.652.295H6.976a.87.87 0 0 1-.652-.295l-1.842-2.1v7.239H0v-1.735h2.747V5.928c0-.362.224-.685.562-.812m16.209 12.089H24v1.735h-4.482zM0 17.205h4.482v1.735H0zm9.253-2.892a1.157 1.157 0 1 1-2.314 0a1.157 1.157 0 0 1 2.314 0m7.807 0a1.157 1.157 0 1 1-2.313 0a1.157 1.157 0 0 1 2.313 0"/></svg>';
 
+/* 小猫图案在 viewBox 里的真实范围（栅格化实测）：x 0~24、y 5.05~18.95。
+   原 viewBox“0 1.6 24 24”下半截是空的，直接等比放大会让可见的猫偏小。
+   注入时把 viewBox 收紧到图案本身，猫盒的“顶边/底边”才等于图案的顶边/底边。 */
+const CCG_CAT_VIEWBOX = '0 5.05 24 13.9';
+
+/* 导入按钮图标：纸飞机（可爱描边风，与小猫同系列），viewBox 已收紧到图案 */
+const CCG_PLANE_SVG = '<svg viewBox="2.4 3.2 19.1 18.2" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 3.4 L2.6 10.4 L11 13.6 L14.1 21.4 L21.5 3.4 Z"/><path d="M11 13.6 L21.5 3.4"/></svg>';
+
+/* 收纳按钮图标：小鱼（可爱描边风，与小猫同系列），viewBox 已收紧到图案 */
+const CCG_FISH_SVG = '<svg viewBox="1.7 2.9 21.5 14.6" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.1 8.7 L6 10.8 L6 13.5 L2.1 15.6"/><ellipse cx="13" cy="12.1" rx="6.9" ry="5.1"/><circle cx="15.6" cy="10.4" r="0.95" fill="currentColor" stroke="none"/><path d="M15.1 14.3 q1.6 1.1 3.5 0.4"/><circle cx="21" cy="6.3" r="1.05"/><circle cx="22.4" cy="3.8" r="0.72"/></svg>';
+
 
 /* ------------------------------------------------------------------ *
  * 顶部工具栏改造
@@ -397,6 +417,7 @@ function buildHeader() {
             if (el) anchor = el;
         }
         if (importBtn) {
+            ensureImportIcon(importBtn);
             forceInline(importBtn, { alignSelf: 'center', marginTop: '0', position: 'relative', top: '-0.25px' });
         }
         if (externalBtn) {
@@ -441,14 +462,16 @@ function buildHeader() {
         });
     }
 
-    // 3) “更多”按钮：只保留 导入角色卡 + 外链导入，其余按钮收进菜单
+    // 3) “更多”按钮：只保留 导入角色卡，其余按钮收进菜单；按钮图标为小鱼（v2.14.8）
     if (!$('#card-feed-menu-btn').length) {
         const btn = $('<button>', {
             id: 'card-feed-menu-btn',
             type: 'button',
-            class: 'card-feed-menu-btn fa-solid fa-ellipsis',
+            class: 'card-feed-menu-btn',
             title: '更多',
         });
+        const fishSpan = $('<span>', { class: 'ccg-menu-icon' }).html(CCG_FISH_SVG);
+        btn.append(fishSpan);
         const menu = $('<div>', { id: 'card-feed-menu', class: 'card-feed-menu' });
 
         // 菜单稍后插到“···”按钮后面（见下方），这样展开时正好紧贴在顶部按钮行之下
@@ -736,7 +759,21 @@ function ensureCatIcon(listBtn) {
     cat.innerHTML = CCG_FAV_CAT_SVG;
     listBtn.appendChild(cat);
     const svg = cat.querySelector('svg');
-    if (svg) svg.setAttribute('stroke-width', '2.2');
+    if (svg) {
+        svg.setAttribute('stroke-width', '2.2');
+        // 收紧 viewBox：让可见的猫图案充满猫盒（否则下半截空画布让猫显得小）
+        svg.setAttribute('viewBox', CCG_CAT_VIEWBOX);
+    }
+}
+
+/* 导入按钮的图标换成纸飞机（v2.14.8）。
+   只追加、不清空：fork 重绘出来的旧图标交给 style.css 隐藏，互不打架；幂等。 */
+function ensureImportIcon(importBtn) {
+    if (!importBtn || importBtn.querySelector('.ccg-import-icon')) return;
+    const sp = document.createElement('span');
+    sp.className = 'ccg-import-icon';
+    sp.innerHTML = CCG_PLANE_SVG;
+    importBtn.appendChild(sp);
 }
 
 /* 小猫初始兜底大小：跟随角色名字号（≈1.25 × 字号）；
@@ -761,15 +798,21 @@ function sizeCatIcon(listBtn) {
 }
 
 /* 运行时自校准对齐（替代写死偏移）：
-   - 列表页：小猫图标顶边 = 角色名文字顶边、底边 = 角色名文字底边（猫盒为正方形，
-     高度 = 名字高度），记录基准；
-   - 详情页：小猫图标保持列表页基准的位置与大小（两页零位移），备注第一行与角色名同位置。
+   - 列表页：小猫/纸飞机按“角色名真实字形框”对齐——猫图案顶边 = 名字顶边、底边 = 名字底边
+     （等比放大，宽高比 24:13.9）；纸飞机底边 = 名字底边；小鱼（收纳）中心 = 名字中心。记录基准；
+   - 详情页：三个图标保持列表页基准的位置与大小（两页零位移），备注第一行与角色名同位置。
    幂等设计：量位置时先排除已加的 transform（量完立刻还原，不产生闪烁），
    算出偏移与上一次一致（≤0.25px）就不重复写样式——定时自校准不会引起跳动。 */
-let headerAlignRef = null; // { nameTopY, nameBottomY, nameCenterY } 相对视口，px
+let headerAlignRef = null; // { nameTopY, nameBottomY, nameCenterY, nameH } 相对视口，px
 let currentHeaderMode = 'list';
 let lastCatDy = null;
+let lastCatW = null;
 let lastCatH = null;
+let lastImportDy = null;
+let lastImportH = null;
+let lastMenuDy = null;
+let lastMenuW = null;
+let lastMenuH = null;
 let lastNoteDy = null;
 
 /* 量取元素不含 transform 的基础位置（暂存并清掉 transform，量完立即还原，
@@ -787,17 +830,39 @@ function baseRect(el) {
     return r;
 }
 
-/* 角色名文字的真实字形框：优先用 Range.getClientRects() 取 h2 文本的紧贴字形框
-   （比 h2 行盒更贴近“冼兆庭”三个字本身的上下边），失败则退回 h2 行盒。 */
+/* 角色名文字的真实字形框（不是行盒！）：
+   用 canvas 量出文字的实际字形高度（actualBoundingBox），
+   再把它在 h2 行盒里上下居中，得到“冼兆庭”三个字本身的顶边/底边。
+   失败时退回 Range.getClientRects()，再退回 h2 行盒。 */
 function nameBoxRect(btn) {
     const h2 = btn && btn.querySelector('h2');
     const el = h2 || btn;
     if (!el) return null;
     let r = null;
-    if (h2 && typeof Range === 'function' && h2.textContent) {
+    const text = (h2 && h2.textContent) || '';
+    if (h2 && text && typeof document !== 'undefined') {
+        try {
+            const cs = getComputedStyle(h2);
+            // 计算后的 font 简写里可能带 “/行高”，去掉它才合法
+            const font = cs.font.replace(/\/\s*[^ ]+/, '');
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            ctx.font = font;
+            const m = ctx.measureText(text);
+            const glyphH = (m.actualBoundingBoxAscent || 0) + (m.actualBoundingBoxDescent || 0);
+            if (glyphH > 0) {
+                const er = el.getBoundingClientRect();
+                if (er.width && er.height) {
+                    const top = er.top + (er.height - glyphH) / 2;
+                    r = { top: top, bottom: top + glyphH };
+                }
+            }
+        } catch (e) { r = null; }
+    }
+    if (!r && typeof Range === 'function' && el.textContent) {
         try {
             const range = document.createRange();
-            range.selectNodeContents(h2);
+            range.selectNodeContents(el);
             const rects = range.getClientRects();
             for (let i = 0; i < rects.length; i++) {
                 const rr = rects[i];
@@ -817,24 +882,31 @@ function nameBoxRect(btn) {
     return r;
 }
 
-/* 按名字框对齐猫盒：大小 = 名字高度（正方形），顶边 = 名字顶边。
-   测量时先清掉按钮自身的 transform、量完立即还原，保证幂等（不会震荡）。 */
+/* 在“清除按钮 transform”的前提下量取元素位置（保证幂等、不会震荡） */
+function clearTransformMeasure(listBtn, el) {
+    const prev = listBtn.style.getPropertyValue('transform');
+    const prevPrio = listBtn.style.getPropertyPriority('transform');
+    listBtn.style.setProperty('transform', 'none');
+    const r = el.getBoundingClientRect();
+    if (prev) listBtn.style.setProperty('transform', prev, prevPrio);
+    else listBtn.style.removeProperty('transform');
+    return r;
+}
+
+/* 猫：图案等比放大到名字高度（宽 = 高 × 24/13.9），顶边 = 名字顶边 */
 function applyCatAlign(listBtn, cat, ref) {
     if (!ref) return;
     const nameH = ref.nameBottomY - ref.nameTopY;
     if (nameH >= 8) {
-        const px = Math.max(12, Math.round(nameH * 10) / 10).toFixed(1);
-        if (lastCatH === null || Math.abs(parseFloat(px) - lastCatH) > 0.5) {
-            forceInline(cat, { width: px + 'px', height: px + 'px' });
-            lastCatH = parseFloat(px);
+        const wPx = Math.max(12, Math.round(nameH * (24 / 13.9) * 10) / 10);
+        const hPx = Math.max(12, Math.round(nameH * 10) / 10);
+        if (lastCatW === null || Math.abs(wPx - lastCatW) > 0.5 || Math.abs(hPx - lastCatH) > 0.5) {
+            forceInline(cat, { width: wPx.toFixed(1) + 'px', height: hPx.toFixed(1) + 'px' });
+            lastCatW = wPx;
+            lastCatH = hPx;
         }
     }
-    const prev = listBtn.style.getPropertyValue('transform');
-    const prevPrio = listBtn.style.getPropertyPriority('transform');
-    listBtn.style.setProperty('transform', 'none');
-    const cbr = cat.getBoundingClientRect();
-    if (prev) listBtn.style.setProperty('transform', prev, prevPrio);
-    else listBtn.style.removeProperty('transform');
+    const cbr = clearTransformMeasure(listBtn, cat);
     if (!cbr.width || !cbr.height) return;
     const dy = ref.nameTopY - cbr.top;
     if (lastCatDy === null || Math.abs(dy - lastCatDy) > 0.25) {
@@ -843,17 +915,63 @@ function applyCatAlign(listBtn, cat, ref) {
     }
 }
 
+/* 纸飞机（导入）：大小 = 名字高度（正方形），底边 = 名字底边 */
+function applyImportAlign(importBtn, sp, ref) {
+    if (!ref || !importBtn) return;
+    const nameH = ref.nameBottomY - ref.nameTopY;
+    if (nameH >= 8) {
+        const px = Math.max(12, Math.round(nameH * 10) / 10);
+        if (lastImportH === null || Math.abs(px - lastImportH) > 0.5) {
+            forceInline(sp, { width: px.toFixed(1) + 'px', height: px.toFixed(1) + 'px' });
+            lastImportH = px;
+        }
+    }
+    const spr = clearTransformMeasure(importBtn, sp);
+    if (!spr.width || !spr.height) return;
+    const dy = ref.nameBottomY - spr.bottom;
+    if (lastImportDy === null || Math.abs(dy - lastImportDy) > 0.25) {
+        forceInline(importBtn, { transform: 'translateY(' + dy.toFixed(2) + 'px)' });
+        lastImportDy = dy;
+    }
+}
+
+/* 小鱼（收纳）：大小 = 名字高度（图案等比，宽 = 高 × 21.5/14.6），中心 = 名字中心 */
+function applyMenuAlign(menuBtn, sp, ref) {
+    if (!ref || !menuBtn) return;
+    const nameH = ref.nameBottomY - ref.nameTopY;
+    if (nameH >= 8) {
+        const wPx = Math.max(12, Math.round(nameH * (21.5 / 14.6) * 10) / 10);
+        const hPx = Math.max(12, Math.round(nameH * 10) / 10);
+        if (lastMenuW === null || Math.abs(wPx - lastMenuW) > 0.5 || Math.abs(hPx - lastMenuH) > 0.5) {
+            forceInline(sp, { width: wPx.toFixed(1) + 'px', height: hPx.toFixed(1) + 'px' });
+            lastMenuW = wPx;
+            lastMenuH = hPx;
+        }
+    }
+    const spr = clearTransformMeasure(menuBtn, sp);
+    if (!spr.width || !spr.height) return;
+    const dy = ref.nameCenterY - (spr.top + spr.height / 2);
+    if (lastMenuDy === null || Math.abs(dy - lastMenuDy) > 0.25) {
+        forceInline(menuBtn, { transform: 'translateY(' + dy.toFixed(2) + 'px)' });
+        lastMenuDy = dy;
+    }
+}
+
 function alignHeaderControls(wrap) {
     const listBtn = document.getElementById('rm_button_characters');
     const btn = document.getElementById('rm_button_selected_ch');
+    const importBtn = document.getElementById('character_import_button');
+    const menuBtn = document.getElementById('card-feed-menu-btn');
     if (!listBtn) return;
     ensureCatIcon(listBtn);
     sizeCatIcon(listBtn);
+    if (importBtn) ensureImportIcon(importBtn);
     const cat = listBtn.querySelector('.ccg-cat-icon');
-    if (!cat) return;
+    const plane = importBtn && importBtn.querySelector('.ccg-import-icon');
+    const fish = menuBtn && menuBtn.querySelector('.ccg-menu-icon');
 
     if (!wrap) {
-        // 列表页：以当前可见角色名的文字框为基准（先清掉详情页遗留的位移，再量真实位置）
+        // 列表页：以当前可见角色名的字形框为基准（先清掉详情页遗留的位移，再量真实位置）
         if (btn) forceInline(btn, { transform: 'none' });
         if (btn && btn.style.display !== 'none') {
             const nr = nameBoxRect(btn);
@@ -862,20 +980,32 @@ function alignHeaderControls(wrap) {
                     nameTopY: nr.top,
                     nameBottomY: nr.bottom,
                     nameCenterY: nr.top + (nr.bottom - nr.top) / 2,
+                    nameH: nr.bottom - nr.top,
                 };
             }
         }
         applyCatAlign(listBtn, cat, headerAlignRef);
+        if (plane && importBtn && importBtn.style.display !== 'none') {
+            applyImportAlign(importBtn, plane, headerAlignRef);
+        }
+        if (fish && menuBtn && menuBtn.style.display !== 'none') {
+            applyMenuAlign(menuBtn, fish, headerAlignRef);
+        }
         return;
     }
 
-    // 详情页：优先复用列表页基准（两页小猫图标同一位置、同一大小）；
+    // 详情页：优先复用列表页基准（两页图标同一位置、同一大小）；
     // 若没有基准（未经过列表页），退化为与备注文字框对齐
     let ref = headerAlignRef;
     if (!ref && btn && btn.style.display !== 'none') {
         const nr = nameBoxRect(btn);
         if (nr && nr.bottom - nr.top > 0) {
-            ref = { nameTopY: nr.top, nameBottomY: nr.bottom, nameCenterY: nr.top + (nr.bottom - nr.top) / 2 };
+            ref = {
+                nameTopY: nr.top,
+                nameBottomY: nr.bottom,
+                nameCenterY: nr.top + (nr.bottom - nr.top) / 2,
+                nameH: nr.bottom - nr.top,
+            };
         }
     }
     if (ref) {
