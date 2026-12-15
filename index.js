@@ -163,6 +163,11 @@
  *   1. 修复定时自校准导致小猫图标每 1.5 秒上下跳动：量位置前先排除已加的 transform，
  *      偏移与上次一致（≤0.25px）就不重写样式，自校准变成幂等操作；
  *   2. 小猫放大：≈1.0 × 角色名字号（比角色名文字略大、更醒目）。
+ *
+ * v2.14.6：
+ *   1. 小猫再放大：≈1.25 × 角色名字号；
+ *   2. 外链导入并入“收纳（···）”菜单：顶行不再显示外链导入按钮，
+ *      菜单第一项即“外链导入”（按钮本体隐藏、功能保留，点菜单代触发）。
  */
 
 import {
@@ -373,7 +378,8 @@ function buildHeader() {
         forceInline(topSwap, { display: 'none' });
     }
 
-    // 1.5) 把 导入角色卡 / 外链导入 也移到顶部那一行，紧跟在“厉承修”后面（搜索框上面），
+    // 1.5) 把 导入角色卡 移到顶部那一行，紧跟在“厉承修”后面（搜索框上面）；
+    //      外链导入（v2.14.6）不再放顶行，收进“收纳（···）”菜单，按钮本体隐藏但功能保留，
     //      在“行内垂直居中”的基准上再按实测下移：图标最下方与角色名文字最下方对齐
     const importBtn = document.getElementById('character_import_button');
     const externalBtn = document.getElementById('external_import_button');
@@ -389,7 +395,8 @@ function buildHeader() {
             forceInline(importBtn, { alignSelf: 'center', marginTop: '0', position: 'relative', top: '-0.25px' });
         }
         if (externalBtn) {
-            forceInline(externalBtn, { alignSelf: 'center', marginTop: '0', position: 'relative', top: '0.75px' });
+            // 并入收纳菜单：按钮隐藏（点击由菜单里的“外链导入”代触发），不再占顶行
+            forceInline(externalBtn, { display: 'none' });
         }
     }
 
@@ -443,6 +450,7 @@ function buildHeader() {
 
         // 收纳项：点按直接触发对应原生按钮（按钮保持原位，只隐藏，不移动 → 不跳页）
         const menuItems = [
+            { icon: 'fa-solid fa-link', label: '外链导入', run: () => $('#external_import_button').trigger('click') },
             { icon: 'fa-solid fa-user-plus', label: '新建角色', run: () => $('#rm_button_create').trigger('click') },
             { icon: 'fa-solid fa-users-gear', label: '新建群聊', run: () => $('#rm_button_group_chats').trigger('click') },
             { icon: 'fa-solid fa-star', label: '收藏', run: () => $('#rm_characters_block .rm_tag_filter .filterByFavorites').trigger('click') },
@@ -726,8 +734,8 @@ function ensureCatIcon(listBtn) {
     if (svg) svg.setAttribute('stroke-width', '2.2');
 }
 
-/* 小猫大小跟随角色名字号：量取角色名按钮的实算字号，猫盒 ≈ 1.0 × 字号，
-   让小猫比角色名文字略大、更醒目（不再跟 --mainFontSize 走，避免过大）。 */
+/* 小猫大小跟随角色名字号：量取角色名按钮的实算字号，猫盒 ≈ 1.25 × 字号，
+   让小猫比角色名文字更醒目（不再跟 --mainFontSize 走，避免过大）。 */
 function sizeCatIcon(listBtn) {
     ensureCatIcon(listBtn);
     const cat = listBtn.querySelector('.ccg-cat-icon');
@@ -742,7 +750,7 @@ function sizeCatIcon(listBtn) {
             /* 忽略，退回默认 14px */
         }
     }
-    const px = Math.max(12, Math.round(sz * 1.0 * 10) / 10).toFixed(1);
+    const px = Math.max(14, Math.round(sz * 1.25 * 10) / 10).toFixed(1);
     forceInline(cat, { width: px + 'px', height: px + 'px' });
 }
 
@@ -839,9 +847,10 @@ if (typeof setInterval === 'function') {
     }, 1500);
 }
 
-/* 顶部 导入角色卡 / 外链导入 / 收纳（···）按钮：列表页显示，详情（编辑器）页隐藏 */
+/* 顶部 导入角色卡 / 收纳（···）按钮：列表页显示，详情（编辑器）页隐藏。
+   外链导入已并入收纳菜单，按钮本体始终隐藏（功能由菜单代触发）。 */
 function setHeaderButtonsVisible(visible) {
-    const ids = ['character_import_button', 'external_import_button', 'card-feed-menu-btn'];
+    const ids = ['character_import_button', 'card-feed-menu-btn'];
     for (const id of ids) {
         const el = document.getElementById(id);
         if (!el) continue;
@@ -851,6 +860,8 @@ function setHeaderButtonsVisible(visible) {
             forceInline(el, { display: 'none' });
         }
     }
+    const ext = document.getElementById('external_import_button');
+    if (ext) forceInline(ext, { display: 'none' });
     const menu = document.getElementById('card-feed-menu');
     if (menu) menu.classList.remove('open');
 }
