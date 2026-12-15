@@ -137,6 +137,15 @@
  *      完全一致、切换时零位移；
  *   2. 导入角色卡 / 外链导入按钮图标底部与角色名文字底部对齐；
  *   3. 收纳（···）按钮保持与角色名垂直居中。
+ *
+ * v2.14.2：
+ *   1. 修复 v2.14.1 的错位：角色名/备注按钮实际会被酒馆 fork 移到它自己的包装容器里，
+ *      align-self 对它不再生效，导致三条横线跑到名字上方、详情页备注偏低；
+ *   2. 改用 transform 逐像素校正（不受父级布局影响）：
+ *      - 三条横线按钮与角色名文字垂直居中（中心重合）；
+ *      - 三条横线按钮在列表页与详情页落在完全相同的像素位置（切换零位移）；
+ *      - 详情页备注第一行与列表页角色名同一位置；
+ *      - 导入/外链图标最下方与角色名文字最下方对齐，收纳（···）上下居中。
  */
 
 import {
@@ -360,10 +369,10 @@ function buildHeader() {
             if (el) anchor = el;
         }
         if (importBtn) {
-            forceInline(importBtn, { alignSelf: 'center', marginTop: '0', position: 'relative', top: '1.5px' });
+            forceInline(importBtn, { alignSelf: 'center', marginTop: '0', position: 'relative', top: '-0.25px' });
         }
         if (externalBtn) {
-            forceInline(externalBtn, { alignSelf: 'center', marginTop: '0', position: 'relative', top: '2px' });
+            forceInline(externalBtn, { alignSelf: 'center', marginTop: '0', position: 'relative', top: '0.75px' });
         }
     }
 
@@ -449,7 +458,7 @@ function buildHeader() {
         // “更多”放在“外链导入”旁边，菜单紧跟其后（展开时紧贴顶部按钮行下方）；
         // 按钮本身与角色名垂直居中对齐
         $('#external_import_button').after(btn, menu);
-        forceInline(btn.get(0), { alignSelf: 'center', marginTop: '0' });
+        forceInline(btn.get(0), { alignSelf: 'center', marginTop: '0', position: 'relative', top: '0.5px' });
 
         // 只隐藏要收纳的原生按钮（保持原位，功能仍可用）；导入/外链/···已移到顶部行，
         // 按钮栏里没剩可见内容，整栏隐藏，搜索框接管其位置
@@ -625,10 +634,15 @@ function scrollToCard(chid) {
 
 /* 顶部“当前角色名”按钮（#rm_button_selected_ch 里的 h2）：
    列表页显示角色名（单行省略），角色详情（编辑器）显示角色备注（完整展示、可换行）；
-   没有备注时整个按钮隐藏。列表/详情两页统一：
-   - 角色名/备注与三条横线都“顶锚定”（align-self: flex-start），第一行永远在同一位置，
-     不随行高居中——备注多行时三条横线也绝不位移；
-   - 导入/外链图标底部与角色名文字底部对齐，收纳（···）保持行内垂直居中。 */
+   没有备注时整个按钮隐藏。
+   v2.14.2 说明：实测发现角色名/备注按钮会被酒馆 fork 移到它自己的包装容器里，
+   align-self 等 flex 属性对它不再生效（三条横线仍留在原行里、属性生效），
+   两页行高/基线又不一致，导致三条横线与名字错位、切换时位移。
+   改用 transform 逐像素校正（transform 不受父级布局影响，任何元素都生效），
+   校准值以 v2.14.1 在真机上的实测截图为基准：
+   - 列表页三条横线再下移 8.1px：三条横线中心与角色名中心完全重合；
+   - 详情页三条横线再下移 1.1px：与列表页落在同一像素位置（切换零位移）；
+   - 详情页备注上移 8px：备注第一行与列表页角色名顶边同一位置。 */
 function setSelectedChLabel(text, wrap) {
     const btn = document.getElementById('rm_button_selected_ch');
     const h2 = btn && btn.querySelector('h2');
@@ -643,6 +657,7 @@ function setSelectedChLabel(text, wrap) {
             maxWidth: '100%',
             alignSelf: 'flex-start',
             pointerEvents: 'none',
+            transform: 'translateY(-8px)',
         });
         forceInline(h2, {
             whiteSpace: 'normal',
@@ -658,6 +673,7 @@ function setSelectedChLabel(text, wrap) {
             maxWidth: '50%',
             alignSelf: 'flex-start',
             pointerEvents: 'auto',
+            transform: 'none',
         });
         forceInline(h2, {
             whiteSpace: 'nowrap',
@@ -667,9 +683,13 @@ function setSelectedChLabel(text, wrap) {
             maxWidth: '100%',
         });
     }
-    // 三条横线顶锚定：与角色名/备注第一行同一几何位置（列表页与详情页一致，
-    // 详情页行顶偏移由 style.css 的 [data-menu-type="character_edit"] 规则补齐）
-    if (listBtn) forceInline(listBtn, { alignSelf: 'flex-start', marginTop: '0' });
+    // 三条横线顶锚定 + 逐像素校正：与角色名垂直居中；列表/详情两页最终落在同一位置。
+    // （列表页基础位置再补 8.1px；详情页行顶已有 8px 补偿，只需再补 1.1px）
+    if (listBtn) forceInline(listBtn, {
+        alignSelf: 'flex-start',
+        marginTop: '0',
+        transform: wrap ? 'translateY(1.1px)' : 'translateY(8.1px)',
+    });
 }
 
 /* 顶部 导入角色卡 / 外链导入 / 收纳（···）按钮：列表页显示，详情（编辑器）页隐藏 */
