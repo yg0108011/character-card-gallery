@@ -1,51 +1,13 @@
 /* ==================================================================
    角色卡画廊 —— 跟随酒馆主题美化
    所有颜色 / 字体 / 字号均使用酒馆主题变量，自动跟随用户的美化设置。
-   v2.11.0：收藏按钮换成小猫图标，已收藏持续显示；移除扩展程序面板项与诊断样式。
-   v2.12.0：收藏小猫图标放大约 2 倍并改银白色。
-   v2.13.0：收藏小猫按钮去掉圆底/底色，只保留小猫图标。
-   v2.13.1：详情页三条横线图标与列表页对齐；详情页备注完整展示（样式由 index.js 控制）。
-   v2.14.0：三条横线、导入、外链导入、收纳按钮与角色名垂直居中（列表/详情页同步）。
-   v2.14.1：三条横线改顶锚定，详情页行顶补齐偏移（两页零位移）；导入/外链图标底部
-            与角色名文字底部对齐；收纳省略号保持居中。
-   v2.14.2：三条横线/备注改 transform 逐像素校正（对齐不受酒馆 fork 包装容器影响）：
-            三条横线与角色名垂直居中且两页同位置；详情页备注与列表页角色名同位置；
-            导入/外链底部与名字底部对齐（重校为 -0.25px / +0.75px）；省略号再补 +0.5px。
-   v2.14.3：三条横线图标换成「猫猫的猫」小猫图标；对齐改为运行时量测自校准
-            （index.js 的 alignHeaderControls），不再用写死的像素偏移。
-   v2.14.4：用 CSS 永久隐藏 fork 重绘回来的旧“圆点+三条横线”图标（只留小猫）；
-            小猫大小跟随角色名字号；新增定时自校准兜底。
-   v2.14.5：修复定时自校准造成的小猫每 1.5 秒上下跳动（改为幂等对齐）；
-            小猫放大到约 1.0 × 角色名字号。
-   v2.14.6：小猫再放大到约 1.25 × 角色名字号；外链导入并入“收纳（···）”菜单。
-   v2.14.7：小猫顶边对齐角色名文字顶边、底边对齐角色名文字底边（按真实字形框）。
-   v2.14.8：猫图案按名字字形框等比放大（收紧 viewBox，宽高比 24:13.9，顶边/底边对齐名字）；
-            导入按钮图标换成纸飞机（底边对齐名字底边）；收纳按钮图标换成小鱼（中心对齐名字中心）。
-   v2.14.9：导入图标换成羊驼、收纳图标换成姆姆（均取自「猫猫的猫」图标库，与小猫同源
-            实心剪影）；三个图标统一“跟猫一样”的规则：等比放大到名字高度，顶边/底边对齐名字。
-   v2.14.10：名字字形框改按 canvas 实际墨迹量测（修复图标偏大）；猫 viewBox 收紧内置并
-            每次校准重新断言；详情页备注改为字形顶边对齐角色名顶边（修复不同行）。
-   v2.14.11：对齐基准改为“名字位置的上下边距”（h2 行盒）；修复兜底尺寸覆盖对齐结果
-            导致猫停在兜底小尺寸的幂等 bug；收纳图标姆姆换成西柚。
-   v2.14.12：对齐基准改为“角色名字三个字的墨迹上下边距”（字形真实顶/底，基线探针 +
-            SVG getBBox 实测）——部分主题 h2 行盒过高，按行盒对齐图标过大。
-   v2.14.13：按用户设备实测样本定死对齐基准（名字墨迹顶 = 盒顶 +17.5px、高 19.5px），
-            去掉所有运行时探测；猫耳尖对齐名字最上方、猫下方横线对齐名字最下方。
-   v2.14.14：图标基准改为锚定顶栏行盒（行盒顶 +17.5px 起、高 19.5px），不依赖名字按钮
-            （部分 fork 会挪走/清空名字按钮）；加 MutationObserver 即时重对齐防跳动。
-   v2.14.15：回到 v2.14.9 观感——图标与“角色名字”同中心、放大 1.3 倍（高约 25.4px），
-            两页每次现量行盒，列表/详情切换零跳动；备注字形顶边对齐名字墨迹顶边。
-   v2.15.0：图标与对齐彻底重写（删除旧对齐代码）：三个图标顶边=角色名最上方、底边=最下方
-            （高 19.5px，宽按各自宽高比）；基准=顶栏行盒顶+17.5px 定死；猫两页同位置；
-            详情页备注第一行与列表页角色名同位置。CSS 只保留“隐藏 fork 重绘旧图标”等
-            结构性规则，位置全部由 index.js 幂等 translateY 负责（不会跳动）。
-   v2.15.1：按用户新样本（冼兆庭/厉承修/柳谕迟）重定墨迹高 18.5px，图标底边与名字最下方逐像素重合。
-   v2.15.3：撤销 v2.15.2 的覆盖层方案，完整恢复 v2.14.11 的图标逻辑——图标注入原按钮，
-            对齐基准 = 名字所在位置的上下边距（h2 行盒），幂等比对当前实际样式；
-            恢复详情页行顶 8px 偏移与导入/外链按钮的 top 微调。
-   v2.15.4：图标太大——对齐基准改为名字三个字的真实墨迹上下边（行盒顶 +17.5px 起、
-            高 18.5px，按参考名字冼兆庭/柳谕迟/厉承修定死）：图标等比缩小到墨迹高度，
-            猫耳尖贴名字最上方、最下横线贴名字最下方；羊驼/西柚同规则。
+   v2.16.0：图标与对齐彻底重写——删除全部运行时测量 / transform 位移 / 定时自校准代码，
+   改为纯 CSS 声明式对齐：
+     1. 以“角色名”的盒高为唯一基准：角色名 h2 行高定为 1、按钮内边距清零；
+     2. 猫 / 羊驼 / 西柚三个图标高度 = 角色名字号，宽度按各自 viewBox 宽高比
+        自动等比（不写死像素）→ 图标顶边/底边与角色名顶边/底边完全重合；
+     3. 两页共用同一条顶栏、全部顶边锚定 → 猫图标在角色页与角色详情页位置天然一致；
+     4. 详情页备注与列表页角色名共用同一按钮、同一行高 → 备注与角色名上下位置相同。
    ================================================================== */
 
 /* ---------- 只隐藏分页条 ---------- */
@@ -53,38 +15,45 @@
     display: none !important;
 }
 
-/* ---------- 顶部工具栏（酒馆按钮 + 按钮 + 搜索框） ---------- */
+/* ---------- 顶部工具栏（猫图标 + 角色名 + 羊驼 + 西柚 + 搜索框） ---------- */
+/* 整行统一基准：--ccg-head-fs = 角色名字号；图标与文字共用同一盒高，顶边锚定 */
 #right-nav-panel-tabs {
+    --ccg-head-fs: calc(var(--mainFontSize) * 1.15);
     display: flex !important;
     flex-wrap: wrap !important;
-    align-items: center !important;
+    align-items: flex-start !important;
     gap: 6px !important;
 }
 
-/* 角色详情（编辑器）页：行顶补上与列表页相同的偏移（实测 8px），
-   保证三条横线与备注第一行的位置和列表页完全一致 */
+/* 角色详情（编辑器）页：顶栏容器在该页整体低 8px（酒馆自身布局差异），
+   补回偏移 → 猫图标与备注第一行在列表/详情两页位置完全一致 */
 #right-nav-panel[data-menu-type="character_edit"] #right-nav-panel-tabs {
     margin-top: 8px !important;
 }
 
-/* 酒馆按钮（当前角色名）：不撑满，让导入按钮紧挨在旁边 */
+/* 酒馆按钮（列表页 = 当前角色名；详情页 = 角色备注）：
+   行高 1、内边距清零 → 文字盒高 = 字号，图标高度与它相等即上下完全重合 */
 #rm_button_selected_ch {
     display: inline-flex !important;
     align-items: center !important;
     max-width: 50% !important;
     min-width: 0 !important;
-    padding: 2px 4px !important;
+    height: var(--ccg-head-fs) !important;
+    padding: 0 !important;
     border: none !important;
     outline: none !important;
     background: transparent !important;
     cursor: pointer !important;
     flex: 0 1 auto !important;
     opacity: 1 !important;
+    box-sizing: border-box !important;
 }
 #rm_button_selected_ch h2 {
     margin: 0 !important;
+    padding: 0 !important;
     font-family: inherit !important;
-    font-size: calc(var(--mainFontSize) * 1.15) !important;
+    font-size: var(--ccg-head-fs) !important;
+    line-height: 1 !important;
     color: var(--SmartThemeBodyColor) !important;
     white-space: nowrap !important;
     overflow: hidden !important;
@@ -94,16 +63,32 @@
     background: transparent !important;
 }
 
+/* 详情页备注模式（index.js 加 .ccg-as-note）：
+   同一按钮、同一行高、顶边锚定 → 备注第一行与列表页角色名位置相同；
+   可换行、只向下生长、不接受点击（避免误触酒馆原生跳转逻辑） */
+#rm_button_selected_ch.ccg-as-note {
+    max-width: none !important;
+    height: auto !important;
+    flex: 1 1 auto !important;
+    pointer-events: none !important;
+}
+#rm_button_selected_ch.ccg-as-note h2 {
+    white-space: normal !important;
+    word-break: break-word !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+}
+
 /* 顶部：隐藏原来的“热切换区”（收藏头像 / “收藏角色…”提示文字）和固定按钮 */
 #CharListButtonAndHotSwaps {
     display: none !important;
 }
 
-/* 三条横线按钮（角色列表图标）：v2.14.3 起图标换成「猫猫的猫」小猫图标（index.js 注入）。
+/* 三条横线按钮（角色列表图标）：图标为「猫猫的猫」小猫（index.js 注入 .ccg-cat-icon）。
    只保留图标、去掉边框底色；fork 会把旧的“圆点+三条横线”图标重绘回按钮里，
    这里用 CSS 永久隐藏掉（只留 .ccg-cat-icon），按钮字号归零以免残留字形。
-   顶锚定（flex-start、margin-top 0）只是基础位置；与角色名垂直居中的精确校正
-   由 index.js 运行时量测完成（列表/详情两页同位置）。 */
+   图标高度 = 角色名字号、宽度按 viewBox 24:13.9 自动等比 →
+   小猫顶边/底边与角色名顶边/底边重合；两页同一条顶栏、顶边锚定 → 位置天然一致。 */
 #right-nav-panel-tabs #rm_button_characters {
     display: inline-flex !important;
     align-items: center !important;
@@ -114,32 +99,32 @@
     box-shadow: none !important;
     filter: none !important;
     width: auto !important;
-    height: auto !important;
+    height: var(--ccg-head-fs) !important;
     aspect-ratio: auto !important;
-    padding: 2px 4px !important;
+    padding: 0 !important;
     margin: 0 !important;
-    align-self: flex-start !important;
     color: var(--SmartThemeBodyColor) !important;
     font-size: 0 !important;
+    box-sizing: border-box !important;
 }
 #right-nav-panel-tabs #rm_button_characters > *:not(.ccg-cat-icon) {
     display: none !important;
 }
-
-/* 顶部小猫图标：大小由 index.js 按角色名字号动态设定（约 0.78×名字字号），描边加粗更清晰 */
 #right-nav-panel-tabs #rm_button_characters .ccg-cat-icon {
     display: block !important;
     line-height: 0 !important;
+    height: 100% !important;
+    width: auto !important;
 }
 #right-nav-panel-tabs #rm_button_characters .ccg-cat-icon svg {
     display: block !important;
-    width: 100% !important;
     height: 100% !important;
+    width: auto !important;
 }
 
-/* 顶部同一行里的 导入 / 外链导入：只保留图标，去掉底色和边框；
-   在行内垂直居中的基准上再按实测微调，让图标最下方与角色名文字最下方对齐
-   （v2.14.2 重校：导入 -0.25px、外链 +0.75px） */
+/* 导入角色卡按钮：图标为羊驼（index.js 注入 .ccg-import-icon），旧图标/文字隐藏。
+   图标高度 = 角色名字号、宽度按 viewBox 675.84:894.29 自动等比 →
+   顶边/底边与角色名顶边/底边重合。 */
 #right-nav-panel-tabs #character_import_button,
 #right-nav-panel-tabs #external_import_button {
     background: transparent !important;
@@ -147,25 +132,18 @@
     box-shadow: none !important;
     filter: none !important;
     width: auto !important;
-    height: auto !important;
+    height: var(--ccg-head-fs) !important;
     aspect-ratio: auto !important;
-    padding: 2px 4px !important;
+    padding: 0 !important;
     margin: 0 !important;
-    align-self: center !important;
-    position: relative !important;
     color: var(--SmartThemeBodyColor) !important;
+    box-sizing: border-box !important;
 }
 #right-nav-panel-tabs #character_import_button {
-    top: -0.25px !important;
-}
-#right-nav-panel-tabs #external_import_button {
-    top: 0.75px !important;
-}
-
-/* v2.14.8 起：导入按钮图标由 index.js 注入 .ccg-import-icon（v2.14.9 为羊驼）。
-   按钮字号归零 + 隐藏其余子元素，把原生/fork 重绘的旧图标永久盖掉；
-   图标大小与位置由 index.js 运行时按角色名字形框设定（与猫同规则：顶边/底边对齐名字）。 */
-#right-nav-panel-tabs #character_import_button {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    line-height: 0 !important;
     font-size: 0 !important;
 }
 #right-nav-panel-tabs #character_import_button > *:not(.ccg-import-icon) {
@@ -179,11 +157,13 @@
 #right-nav-panel-tabs #character_import_button .ccg-import-icon {
     display: block !important;
     line-height: 0 !important;
+    height: 100% !important;
+    width: auto !important;
 }
 #right-nav-panel-tabs #character_import_button .ccg-import-icon svg {
     display: block !important;
-    width: 100% !important;
     height: 100% !important;
+    width: auto !important;
 }
 
 /* 搜索框（放在按钮栏下方，正常流） */
@@ -224,18 +204,16 @@
     display: inline-block !important;
 }
 
-/* “更多”按钮：纯图标（v2.14.11 起为西柚，index.js 注入 .ccg-menu-icon），
-   放在外链导入旁边；西柚大小与位置由 index.js 运行时按角色名位置设定（与猫同规则：顶边/底边对齐名字位置） */
+/* “更多”按钮：图标为西柚（index.js 注入 .ccg-menu-icon），放在外链导入旁边；
+   图标高度 = 角色名字号、宽度按 viewBox 511.15:429.23 自动等比 →
+   顶边/底边与角色名顶边/底边重合 */
 #card-feed-menu-btn {
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    align-self: center !important;
-    position: relative !important;
-    top: 0.5px !important;
     width: auto !important;
-    height: auto !important;
-    padding: 2px 6px !important;
+    height: var(--ccg-head-fs) !important;
+    padding: 0 !important;
     margin: 0 !important;
     border: none !important;
     outline: none !important;
@@ -243,15 +221,19 @@
     color: var(--SmartThemeBodyColor) !important;
     cursor: pointer !important;
     font-size: 0 !important;
+    line-height: 0 !important;
+    box-sizing: border-box !important;
 }
 #card-feed-menu-btn .ccg-menu-icon {
     display: block !important;
     line-height: 0 !important;
+    height: 100% !important;
+    width: auto !important;
 }
 #card-feed-menu-btn .ccg-menu-icon svg {
     display: block !important;
-    width: 100% !important;
     height: 100% !important;
+    width: auto !important;
 }
 
 /* “更多”菜单：正常流，展开时换行显示在按钮栏下方（不用 fixed/绝对定位） */
