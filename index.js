@@ -124,6 +124,12 @@
  * v2.13.12：
  *   1. 详情页备注改为纯展示、不响应点击，避免点备注时触发酒馆原生“当前角色名”
  *      按钮的跳转，和列表页头部来回切换造成闪烁；返回列表仍用左侧三条横线按钮。
+ *
+ * v2.14.0：
+ *   1. 排序规则改为：收藏在最前面 → 其次“新导入”（还没打开聊过天的卡，按导入时间
+ *      从新到旧）→ 最后按“最近打开”时间从新到旧；
+ *   2. 三条横线、导入角色卡、外链导入、收纳（···）按钮改为与当前角色名垂直居中对齐
+ *      （角色列表页与角色详情页同步生效，详情页以备注文字为基准）。
  */
 
 import {
@@ -334,7 +340,8 @@ function buildHeader() {
         forceInline(topSwap, { display: 'none' });
     }
 
-    // 1.5) 把 导入角色卡 / 外链导入 也移到顶部那一行，紧跟在“厉承修”后面（搜索框上面）
+    // 1.5) 把 导入角色卡 / 外链导入 也移到顶部那一行，紧跟在“厉承修”后面（搜索框上面），
+    //      并强制与角色名垂直居中对齐（与三条横线同一规则）
     const importBtn = document.getElementById('character_import_button');
     const externalBtn = document.getElementById('external_import_button');
     if (tabs && selectedCh) {
@@ -343,7 +350,10 @@ function buildHeader() {
             if (el && el.parentElement !== tabs) {
                 anchor.after(el);
             }
-            if (el) anchor = el;
+            if (el) {
+                forceInline(el, { alignSelf: 'center', marginTop: '0' });
+                anchor = el;
+            }
         }
     }
 
@@ -426,8 +436,10 @@ function buildHeader() {
             menu.append(row);
         }
 
-        // “更多”放在“外链导入”旁边，菜单紧跟其后（展开时紧贴顶部按钮行下方）
+        // “更多”放在“外链导入”旁边，菜单紧跟其后（展开时紧贴顶部按钮行下方）；
+        // 按钮本身与角色名垂直居中对齐
         $('#external_import_button').after(btn, menu);
+        forceInline(btn.get(0), { alignSelf: 'center', marginTop: '0' });
 
         // 只隐藏要收纳的原生按钮（保持原位，功能仍可用）；导入/外链/···已移到顶部行，
         // 按钮栏里没剩可见内容，整栏隐藏，搜索框接管其位置
@@ -575,12 +587,18 @@ function buildCcgCard(chid) {
     return card;
 }
 
-/* 排序键：收藏优先；最近聊天时间优先于导入时间 */
+/* 排序键：收藏最前 → 其次“新导入”（还没打开聊过天的卡）→ 最后“最近打开”。
+   新导入的按导入时间（create_date）从新到旧；打开过的按最近打开/聊天时间
+   （date_last_chat）从新到旧。 */
 function cardSortKey(chid) {
     const c = characters[chid];
-    if (!c) return { fav: false, time: 0 };
-    const time = Number(c.date_last_chat) || Number(c.create_date) || 0;
-    return { fav: isFav(chid), time };
+    if (!c) return { fav: false, isNew: false, time: 0 };
+    const lastChat = Number(c.date_last_chat) || 0;
+    const created = Number(c.create_date) || 0;
+    // 没有聊天记录 = 导入后还没打开过，视为“新导入的卡”
+    const isNew = lastChat <= 0;
+    const time = isNew ? created : lastChat;
+    return { fav: isFav(chid), isNew, time };
 }
 
 /* 把当前角色卡滚动到可视区中央（保存/收藏后保持“还在这张卡这里”） */
@@ -597,8 +615,8 @@ function scrollToCard(chid) {
 
 /* 顶部“当前角色名”按钮（#rm_button_selected_ch 里的 h2）：
    列表页显示角色名（单行省略），角色详情（编辑器）显示角色备注（完整展示、可换行）；
-   没有备注时整个按钮隐藏。列表/详情两页都让“三条横线”图标固定在顶部，
-   并把角色名/备注行往上提到与三条横线顶部对齐。 */
+   没有备注时整个按钮隐藏。列表/详情两页统一：三条横线、导入、外链导入、收纳按钮
+   与角色名（详情页为备注）垂直居中对齐。 */
 function setSelectedChLabel(text, wrap) {
     const btn = document.getElementById('rm_button_selected_ch');
     const h2 = btn && btn.querySelector('h2');
@@ -611,7 +629,7 @@ function setSelectedChLabel(text, wrap) {
         // “当前角色名按钮”的跳转逻辑，与列表页头部互相覆盖导致闪烁。
         forceInline(btn, {
             maxWidth: '100%',
-            alignSelf: 'flex-start',
+            alignSelf: 'center',
             pointerEvents: 'none',
         });
         forceInline(h2, {
@@ -626,7 +644,7 @@ function setSelectedChLabel(text, wrap) {
         // 列表页角色名：保持可点击（进入编辑器），单行省略，给右侧按钮留出空间
         forceInline(btn, {
             maxWidth: '50%',
-            alignSelf: 'flex-start',
+            alignSelf: 'center',
             pointerEvents: 'auto',
         });
         forceInline(h2, {
@@ -637,8 +655,8 @@ function setSelectedChLabel(text, wrap) {
             maxWidth: '100%',
         });
     }
-    // 三条横线固定顶部对齐；再下移 0.82em，使其视觉中心与第一行文字对齐
-    if (listBtn) forceInline(listBtn, { alignSelf: 'flex-start', marginTop: '0.82em' });
+    // 三条横线与角色名/备注垂直居中对齐（列表页与详情页同一规则）
+    if (listBtn) forceInline(listBtn, { alignSelf: 'center', marginTop: '0' });
 }
 
 /* 顶部 导入角色卡 / 外链导入 / 收纳（···）按钮：列表页显示，详情（编辑器）页隐藏 */
@@ -757,11 +775,12 @@ function renderCards(force) {
         boxSizing: 'border-box',
     });
 
-    // 排序：收藏优先；收藏组与非收藏组内部按“最近聊天时间，否则导入时间”从新到旧
+    // 排序：收藏最前 → 新导入（还没打开过）其次 → 最后按“最近打开”时间从新到旧
     chids.sort((a, b) => {
         const ka = cardSortKey(a);
         const kb = cardSortKey(b);
         if (ka.fav !== kb.fav) return ka.fav ? -1 : 1;
+        if (ka.isNew !== kb.isNew) return ka.isNew ? -1 : 1;
         return kb.time - ka.time;
     });
 
