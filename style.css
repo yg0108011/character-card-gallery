@@ -23,6 +23,9 @@
         按钮也不会被拉伸去占满剩余空间、把西柚顶开；
      3. 角色名按钮只保留 h2（fork 塞进去的其它元素一律隐藏，防止把按钮撑宽）；
         “更多”按钮同理只保留西柚图标。
+   v2.16.4（按用户要求：外链导入不再隐藏，直接挪进收纳菜单）：
+     外链导入按钮本体放进“收纳（···）”菜单当第一行——真实按钮、真实可点，
+     菜单收起时自然不可见，展开时按菜单行样式显示（见下方 #card-feed-menu #external_import_button）。
    ================================================================== */
 
 /* ---------- 只隐藏分页条 ---------- */
@@ -163,17 +166,46 @@
     width: auto !important;
 }
 
-/* 外链导入按钮：已并入“收纳（···）”菜单，按钮本体永久隐藏。
-   部分 fork 会把它重新显示成一个占位空按钮，顶开羊驼与西柚之间的距离——
-   这里用 CSS 直接隐藏（与 index.js 的 inline 隐藏互为双保险）。
-   v2.16.3：按钮本体已由 index.js 移出顶栏、放进隐藏宿主 #ccg-external-host，
-   它不再参与顶栏布局，fork 再改 display 也不会顶开羊驼和西柚。 */
+/* 外链导入按钮：按钮本体直接放进“收纳（···）”菜单当第一行（v2.16.4）。
+   不在菜单内时（fork 挪回顶栏的瞬间、或菜单尚未创建）一律不显示；
+   在菜单内时按菜单行样式真实显示、真实可点，菜单收起时自然不可见。
+   这条“菜单内”规则必须在全局隐藏规则之后，靠同特异性后出现 + 双 id 覆盖。 */
 #external_import_button,
 #right-nav-panel #external_import_button,
 #right-nav-panel-tabs #external_import_button {
     display: none !important;
 }
-/* 外链导入按钮的隐藏宿主：不可见、不参与布局（index.js 创建的兜底样式） */
+#card-feed-menu #external_import_button.card-feed-menu-row, #card-feed-menu #external_import_button {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    margin: 0 !important;
+    padding: 6px 10px !important;
+    border: none !important;
+    outline: none !important;
+    border-radius: 8px !important;
+    background: transparent !important;
+    color: var(--SmartThemeBodyColor) !important;
+    font-family: inherit !important;
+    font-size: var(--mainFontSize) !important;
+    line-height: 1.4 !important;
+    text-align: left !important;
+    white-space: nowrap !important;
+    height: auto !important;
+    cursor: pointer !important;
+    box-shadow: none !important;
+}
+#card-feed-menu #external_import_button.card-feed-menu-row:hover, #card-feed-menu #external_import_button:hover {
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 60%, transparent) !important;
+}
+#card-feed-menu #external_import_button.card-feed-menu-row i, #card-feed-menu #external_import_button i {
+    width: 1.2em !important;
+    text-align: center !important;
+    flex: 0 0 auto !important;
+}
+/* 外链导入按钮的隐藏宿主：菜单创建前暂存按钮用，不可见、不参与布局 */
 #ccg-external-host {
     display: none !important;
     position: absolute !important;

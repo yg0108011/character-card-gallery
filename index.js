@@ -296,6 +296,15 @@
  *      并把三个图标按钮的宽度强制收敛到图标自身宽度（禁止 fork 撑宽 / flex 拉伸）；
  *   4. 顶栏监听器增加 style/class 属性变化监听（fork 只改样式不挪 DOM 也会触发自愈）；
  *   5. “更多”按钮改为挂在羊驼按钮后面（外链按钮已移出顶栏）。
+ *
+ * v2.16.4（按用户要求：外链导入不再隐藏，直接挪进收纳菜单）：
+ *   1. 外链导入按钮本体直接放进“收纳（···）”菜单当第一行——真实按钮、真实可点，
+ *      菜单收起时自然不可见，展开时按菜单行样式显示；删除原来的“隐藏按钮 + 菜单
+ *      代理点击”方案；
+ *   2. ensureHeaderStructure 会把被 fork 挪回顶栏的外链按钮重新放回菜单
+ *      （菜单尚未创建时暂存页面底部隐藏宿主，创建后立即移入）；
+ *   3. style.css 新增 #card-feed-menu #external_import_button 菜单行样式
+ *      （透明底、整行可点、hover 高亮，与其它菜单行一致）。
  */
 
 import {
@@ -507,25 +516,35 @@ function ensureHeaderStructure() {
         else tabs.append(menuBtn);
     }
 
-    // v2.16.3：外链导入按钮彻底移出顶栏 flex 行，放进页面底部的隐藏宿主里
-    // （元素保留在 DOM 中，收纳菜单里的“外链导入”仍能正常触发它）。
-    // 部分 fork 会在异步重绘时用 inline style 把它重新显示出来——v2.16.2 只靠
-    // display:none 对抗，fork 一旦改 style 重新显示（不触发结构变化监听），
-    // 空按钮又回到顶栏里顶开羊驼和西柚。现在它根本不在顶栏行内，
-    // 无论 fork 怎么改它的 display，都不可能再撑出间距。
+    // v2.16.3/v2.16.4：外链导入按钮本体直接挪进“收纳（···）”菜单当第一行
+    // （真实按钮、真实可点，不再用 display:none 藏——菜单收起时它自然不显示，
+    // 菜单展开时它就以菜单行样式出现）。fork 若把它挪回顶栏，这里再挪回菜单；
+    // 菜单尚未创建时（首次加载早期）先放进页面底部的隐藏宿主，避免顶开顶栏。
     if (externalBtn) {
-        let host = document.getElementById('ccg-external-host');
-        if (!host) {
-            host = document.createElement('div');
-            host.id = 'ccg-external-host';
-            host.setAttribute('aria-hidden', 'true');
-            host.style.setProperty('display', 'none', 'important');
-            host.style.setProperty('position', 'absolute', 'important');
-            document.body.appendChild(host);
-        }
-        if (externalBtn.parentElement !== host) host.appendChild(externalBtn);
-        if (getComputedStyle(externalBtn).display !== 'none') {
-            forceInline(externalBtn, { display: 'none' });
+        const menu = document.getElementById('card-feed-menu');
+        if (menu) {
+            if (externalBtn.parentElement !== menu) menu.prepend(externalBtn);
+            externalBtn.classList.add('card-feed-menu-row');
+            if (externalBtn.style.getPropertyValue('display')) {
+                externalBtn.style.removeProperty('display');
+            }
+            if (getComputedStyle(externalBtn).display === 'none') {
+                forceInline(externalBtn, { display: 'flex' });
+            }
+        } else {
+            let host = document.getElementById('ccg-external-host');
+            if (!host) {
+                host = document.createElement('div');
+                host.id = 'ccg-external-host';
+                host.setAttribute('aria-hidden', 'true');
+                host.style.setProperty('display', 'none', 'important');
+                host.style.setProperty('position', 'absolute', 'important');
+                document.body.appendChild(host);
+            }
+            if (externalBtn.parentElement !== host) host.appendChild(externalBtn);
+            if (getComputedStyle(externalBtn).display !== 'none') {
+                forceInline(externalBtn, { display: 'none' });
+            }
         }
     }
 
@@ -613,11 +632,9 @@ function buildHeader() {
         forceInline(topSwap, { display: 'none' });
     }
 
-    // 1.5) 外链导入（v2.14.6）不放顶行，收进“收纳（···）”菜单，按钮本体隐藏但功能保留。
-    //      图标的大小与位置全部由 style.css 负责（定高=角色名字号，锚定按钮左上角）。
-    if (externalBtn) {
-        forceInline(externalBtn, { display: 'none' });
-    }
+    // 1.5) 外链导入按钮本体直接放进“收纳（···）”菜单当第一行（v2.16.4），
+    //       不再隐藏——菜单收起时自然不可见，展开时按菜单行样式真实可点。
+    //       位置与样式由 ensureHeaderStructure + style.css 负责。
 
     // 2) 搜索框：放在按钮栏下方，按角色名 / 标签搜索
     if (!$('#card-feed-search').length) {
@@ -671,7 +688,6 @@ function buildHeader() {
 
         // 收纳项：点按直接触发对应原生按钮（按钮保持原位，只隐藏，不移动 → 不跳页）
         const menuItems = [
-            { icon: 'fa-solid fa-link', label: '外链导入', run: () => $('#external_import_button').trigger('click') },
             { icon: 'fa-solid fa-user-plus', label: '新建角色', run: () => $('#rm_button_create').trigger('click') },
             { icon: 'fa-solid fa-users-gear', label: '新建群聊', run: () => $('#rm_button_group_chats').trigger('click') },
             { icon: 'fa-solid fa-star', label: '收藏', run: () => $('#rm_characters_block .rm_tag_filter .filterByFavorites').trigger('click') },
@@ -701,9 +717,23 @@ function buildHeader() {
             menu.append(row);
         }
 
+        // v2.16.4：外链导入按钮本体直接放进菜单当第一行（真实按钮、真实可点），
+        // 不再用隐藏按钮 + 菜单代理点击。菜单收起时它自然不可见，展开即显示；
+        // 样式由 style.css 的 #card-feed-menu #external_import_button 规则负责。
+        const extBtnEl = document.getElementById('external_import_button');
+        if (extBtnEl) {
+            extBtnEl.classList.add('card-feed-menu-row');
+            extBtnEl.title = '外链导入';
+            menu.prepend(extBtnEl);
+            // 点完原生逻辑后收起菜单（按钮位于菜单内，不会被文档级关闭监听误关）
+            extBtnEl.addEventListener('click', () => {
+                menu.removeClass('open');
+            });
+        }
+
         // “更多”放在“羊驼导入”旁边，菜单紧跟其后（展开时紧贴顶部按钮行下方）；
         // 图标大小与位置由 style.css 决定（高度 = 角色名字号，顶边/底边与角色名重合）。
-        // 注意：外链导入按钮已被移出顶栏（v2.16.3），这里必须挂在羊驼按钮后面。
+        // 注意：外链导入按钮已移进菜单（v2.16.4），这里挂在羊驼按钮后面。
         $('#character_import_button').after(btn, menu);
 
         // 只隐藏要收纳的原生按钮（保持原位，功能仍可用）；导入/外链/···已移到顶部行，
@@ -942,8 +972,7 @@ function setHeaderButtonsVisible(visible) {
             forceInline(el, { display: 'none' });
         }
     }
-    const ext = document.getElementById('external_import_button');
-    if (ext) forceInline(ext, { display: 'none' });
+    // 外链导入按钮本体在收纳菜单里（v2.16.4），菜单收起时自然不可见，无需单独隐藏
     const menu = document.getElementById('card-feed-menu');
     if (menu) menu.classList.remove('open');
 }
