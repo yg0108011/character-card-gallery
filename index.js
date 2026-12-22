@@ -1,380 +1,33 @@
 /**
  * 酒馆角色卡画廊插件
  * ===================
- * 作用：不额外生成界面，直接改造 SillyTavern「角色管理」面板中的角色卡列表：
- *   1. 保留顶部“酒馆按钮”（当前角色名）+ 搜索框 + 导入角色卡 / 外链导入 两个按钮；
- *   2. 其余按钮（新建 / 群聊 / 收藏 / 标签 / 文件夹等）收进“更多”按钮，点按不跳页；
- *   3. 隐藏排序框、搜索图标、原生搜索栏、分页条；
- *   4. 把角色卡改成两列大图卡片：完整展示角色头像，底部依次为 标签 / 名字 / 备注，
- *      右上角有一个默认隐形、按下时才显示的编辑按钮，可编辑标签、备注；
- *   5. 颜色、字体、字号全部使用酒馆主题变量，跟随酒馆美化。
+ * 不额外生成界面，直接改造 SillyTavern「角色管理」面板：
+ *   1. 顶部一行：小猫（返回列表）+ 当前角色名；右侧 羊驼（导入角色卡）+ 西柚（更多收纳菜单，
+ *      外链导入 / 新建角色 / 群聊 / 收藏 / 标签管理等入口都在里面）；搜索框在下方，
+ *      按角色名或标签搜索；
+ *   2. 角色卡 = 两列大图卡片：完整展示角色头像，底部叠 标签 / 名字 / 备注（渐变遮罩），
+ *      左上角收藏小猫（未收藏时隐形、按下显示），右上角铅笔编辑标签 / 备注；
+ *   3. 排序：收藏最前 → 打开过/聊过的卡（最近打开时间从新到旧）→ 新导入（导入时间从新到旧）；
+ *   4. 颜色、字体、字号全部使用酒馆主题变量，跟随酒馆美化。
  *
- * v2.5.0 重构说明：
- *   此前多次尝试“给 ST 原生 .character_select 卡片加 CSS/!important/inline 样式”都失败，
- *   实测有另一张更高优先级的样式表（高度怀疑“安卓宿主/酒馆助手”）在覆盖卡片的
- *   margin/padding/height，导致卡片被压扁、头像互相重叠。
- *   本版彻底不再给原生卡“套样式”，而是把每张原生卡的内容重建成全新的
- *   ccg-* DOM 节点（ccg-card / ccg-media / ccg-img / ccg-overlay），用 inline + !important
- *   只布局这些自有节点。其它扩展只认识 ST 的类名，不会碰 ccg-*，从根源上消除冲突。
- *
- * v2.6.0：文字（标签 → 名字 → 备注）改为直接叠在图片底部（带渐变遮罩），
- *   标签参考小红书样式，每个标签前带一个圆点；图片仍完整展示、不裁切。
- *
- * v2.6.1：修复编辑弹窗在部分安卓 WebView 上跑到页面顶部、没有居中遮罩的问题；
- *   标签圆点颜色改为 CSS 变量 --ccg-tag-dot-color，方便随时换色。
- *
- * v2.6.2：编辑弹窗改成直接在“屏幕视口”居中（top/left 50% + translate），不再依赖
- *   flex 居中；并加了运行时检测，若 fixed 定位仍失效，自动回退为按当前滚动位置
- *   绝对定位到可视区中央，彻底避免弹窗卡在页面顶部。
- *
- * v2.7.0：标签编辑改为“已保存标签胶囊 + 输入框”的形式——标签区在上、输入框在下，
- *   每个标签胶囊后面带 X 可单独删除；去掉“用逗号分隔”的提示文字。
- *
- * v2.8.0：
- *   1. 随机颜色只加在「角色卡列表里标签前面的圆点」上（每个标签一个稳定颜色），
- *      编辑弹窗里的标签胶囊改回中性主题色；
- *   2. 弹窗不再 append 到 body，而是放进角色管理面板内部，并阻止 touchstart/mousedown
- *      冒泡——根因是 ST 的 $('html').on('touchstart mousedown') 会“点击抽屉外部就收起
- *      抽屉”，把角色面板关掉、跳回聊天界面；
- *   3. 卡片右上角小铅笔默认完全隐形（opacity:0），仅在按下（:active）或键盘聚焦
- *      （:focus-visible）时显示。
- *
- * v2.9.0：
- *   1. 顶部去掉“热切换区”（收藏头像/收藏提示文字）和固定按钮，把“角色列表”图标与
- *      “林复”当前角色名、导入/外链导入按钮放成同一行；
- *   2. 导入 / 外链导入只保留图标，去掉按钮底色、边框；
- *   3. 角色卡去掉最外圈边框与底色，只保留图片本体；
- *   4. 两列卡片间距收紧（列/行 8px），更接近小红书卡片密度。
- *
- * v2.9.1：
- *   修复 v2.9.0 把“三条横线”（角色列表图标）误移进“导入按钮栏”，导致在角色编辑器里
- *   这个返回按钮消失、回不到角色卡列表的问题。现改回放进全局顶部 #right-nav-panel-tabs，
- *   与“厉承修”同一行，角色列表 / 角色编辑器都能看到。
- *
- * v2.10.0：
- *   1. 编辑标签/备注保存后，列表重新渲染并自动滚回刚才那张角色卡，不再跳到最上面；
- *   2. 每张卡片左上角增加“收藏”按钮（默认隐形，按下/聚焦时显示）；
- *   3. 排序规则：收藏的角色优先排前面，收藏组与非收藏组内部都按“最近聊天时间，否则
- *      导入时间”从新到旧排列；
- *   4. 导入角色卡、外链导入、收纳（···）三个按钮与“厉承修”放在同一行，搜索框移到下面。
- *
- * v2.11.0：
- *   1. 收藏按钮图标换成「猫猫的猫」里的小猫图标（内联 SVG）；
- *   2. 已收藏的角色卡左上角持续显示小猫图标，再次点击即可取消收藏；未收藏仍默认隐形、
- *      按下/聚焦时显示；
- *   3. 移除「扩展程序」面板里的“角色卡画廊”项与诊断功能，整个插件不再出现在扩展面板。
- *
- * v2.12.0：
- *   1. 收藏小猫图标放大到约 2 倍，颜色改为银白色；
- *   2. 角色卡详情（编辑器）顶部不再显示角色名，改为显示「角色备注」（没有备注则不显示）；
- *      角色卡列表顶部仍显示 角色名 + 图标。
- *
- * v2.13.0：
- *   1. 收藏小猫按钮去掉圆底/底色，只保留小猫图标本身；
- *   2. 角色卡详情（编辑器）顶部：备注与“三条横线”保持同一行（单行省略），
- *      并隐藏 导入角色卡 / 外链导入 / 收纳（···）按钮；列表页仍显示这些按钮。
- *
- * v2.13.1：
- *   1. 角色详情（编辑器）顶部的“三条横线”图标与列表页图标顶部对齐，位置一致；
- *   2. 详情页备注改为完整展示、可换行、不显示省略号。
- *
- * v2.13.2：
- *   1. 角色列表页顶部的“三条横线”图标也改为顶部对齐（与角色详情页一致），
- *      无论列表页还是详情页，三条横线按钮都固定在同一视觉位置。
- *
- * v2.13.3：
- *   1. 三条横线按钮改为与“当前角色名”文字垂直居中对齐，按钮随文字下移到同一行；
- *   2. 角色详情页沿用相同的垂直居中规则，与角色列表页按钮位置保持一致。
- *
- * v2.13.4：
- *   1. 回退为顶部对齐：先把两个面板的三条横线按钮固定在顶部，保证两边位置一致；
- *   2. 角色列表页的“当前角色名”行往上提，与三条横线顶部对齐；
- *   3. 角色详情页的角色备注行同样往上提，与三条横线顶部对齐。
- *
- * v2.13.5：
- *   1. 三条横线按钮保持顶部对齐基准，再下移 0.6em，使其视觉中心与角色名/备注第一行对齐；
- *   2. 角色详情页与角色列表页使用相同偏移，两个面板的三条横线按钮位置一致。
- *
- * v2.13.6：
- *   1. 继续下移三条横线按钮到 0.68em，使按钮最下面一条线尽量接近“楚”字最下面；
- *   2. 角色详情页按钮沿用相同偏移。
- *
- * v2.13.7：
- *   1. 再加大下移到 0.82em，使三条横线按钮最下面一条线与“楚”字最下面平齐；
- *   2. 角色详情页按钮沿用相同偏移。
- *
- * v2.13.8：
- *   1. 角色卡网格间距收紧：列/行间距和外围留白从 8px 调整为 4px；
- *   2. 卡片圆角从 14px 调整为 8px，更接近小红书卡片观感。
- *
- * v2.13.9：
- *   1. 修复 forceInline 用 camelCase 调用 style.setProperty 导致部分样式被忽略的问题，
- *      统一转成 kebab-case 后再写入；
- *   2. 角色详情页备注现在能正确换行并完整显示，不再只显示一半。
- *
- * v2.13.10：
- *   1. 代码重构：移除与 style.css 完全重复的内联样式、未使用的常量与死代码，
- *      保持所有功能与视觉效果不变。
- *
- * v2.13.11：
- *   1. 修复角色详情页顶部备注闪烁：编辑器打开后，ST 仍会周期性触发
- *      CHARACTER_PAGE_LOADED，之前的逻辑会把“角色名 + 导入按钮”重新刷回顶部，
- *      与备注互相覆盖。现在列表页头部逻辑在编辑器打开时直接跳过，不再互相打架。
- *
- * v2.13.12：
- *   1. 详情页备注改为纯展示、不响应点击，避免点备注时触发酒馆原生“当前角色名”
- *      按钮的跳转，和列表页头部来回切换造成闪烁；返回列表仍用左侧三条横线按钮。
- *
- * v2.14.0：
- *   1. 排序规则改为：收藏在最前面 → 其次“新导入”（还没打开聊过天的卡，按导入时间
- *      从新到旧）→ 最后按“最近打开”时间从新到旧；
- *   2. 三条横线、导入角色卡、外链导入、收纳（···）按钮改为与当前角色名垂直居中对齐
- *      （角色列表页与角色详情页同步生效，详情页以备注文字为基准）。
- *
- * v2.14.1：
- *   1. 修复切到角色详情页时三条横线按钮上移：三条横线改为“顶锚定”（与角色名第一行
- *      同一几何位置，不再随行高居中），详情页行顶补上与列表页相同的偏移，两页位置
- *      完全一致、切换时零位移；
- *   2. 导入角色卡 / 外链导入按钮图标底部与角色名文字底部对齐；
- *   3. 收纳（···）按钮保持与角色名垂直居中。
- *
- * v2.14.2：
- *   1. 修复 v2.14.1 的错位：角色名/备注按钮实际会被酒馆 fork 移到它自己的包装容器里，
- *      align-self 对它不再生效，导致三条横线跑到名字上方、详情页备注偏低；
- *   2. 改用 transform 逐像素校正（不受父级布局影响）：
- *      - 三条横线按钮与角色名文字垂直居中（中心重合）；
- *      - 三条横线按钮在列表页与详情页落在完全相同的像素位置（切换零位移）；
- *      - 详情页备注第一行与列表页角色名同一位置；
- *      - 导入/外链图标最下方与角色名文字最下方对齐，收纳（···）上下居中。
- *
- * v2.14.3：
- *   1. 三条横线按钮的图标换成「猫猫的猫」小猫图标（与卡片收藏按钮同款内联 SVG）；
- *   2. 对齐不再用写死的像素偏移，改为运行时量测真实位置自校准：
- *      - 列表页：小猫图标中心与角色名文字中心完全重合（垂直居中）；
- *      - 详情页：小猫图标保持列表页同一位置（切换零位移），备注第一行与角色名同位置。
- *
- * v2.14.4：
- *   1. 修复 fork 把旧“圆点+三条横线”图标重绘回按钮、与小猫并排显示的问题：
- *      小猫只追加不清空按钮，旧图标由 style.css 永久隐藏，不与 fork 抢内容；
- *   2. 小猫大小改为跟随角色名字号（≈0.78×名字字号），不再跟随 --mainFontSize 变大；
- *   3. 对齐不再依赖 h2 节点存在；新增每 1.5 秒定时自校准，fork 覆盖样式后自动修正。
- *
- * v2.14.5：
- *   1. 修复定时自校准导致小猫图标每 1.5 秒上下跳动：量位置前先排除已加的 transform，
- *      偏移与上次一致（≤0.25px）就不重写样式，自校准变成幂等操作；
- *   2. 小猫放大：≈1.0 × 角色名字号（比角色名文字略大、更醒目）。
- *
- * v2.14.6：
- *   1. 小猫再放大：≈1.25 × 角色名字号；
- *   2. 外链导入并入“收纳（···）”菜单：顶行不再显示外链导入按钮，
- *      菜单第一项即“外链导入”（按钮本体隐藏、功能保留，点菜单代触发）。
- *
- * v2.14.7：
- *   1. 小猫改为与角色名文字上下对齐：猫盒顶边 = 名字文字顶边、底边 = 名字文字底边
- *      （用 Range.getClientRects() 量取名字的真实字形框，猫盒为正方形、高度 = 名字高度）；
- *      详情页仍复用列表页基准，两页零位移。
- *
- * v2.14.8：
- *   1. 修正猫的“可见尺寸”：猫图案在 viewBox 里只占上端 58%，导致 v2.14.7 的猫偏小。
- *      现把 viewBox 收紧到图案本身，并按角色名真实字形框等比放大（宽 = 高 × 24/13.9），
- *      图案顶边 = 名字顶边、底边 = 名字底边；
- *   2. 名字字形框改用 canvas 实际字形度量（actualBoundingBox），不再用行盒；
- *   3. 导入按钮图标换成纸飞机（底边对齐名字底边）；
- *   4. 收纳按钮图标换成小鱼（中心对齐名字中心）；
- *   5. 外链导入保持不变（仍在收纳菜单第一项，图标不变）。
- *
- * v2.14.9：
- *   1. 导入按钮图标换成羊驼、收纳按钮图标换成姆姆（均取自「猫猫的猫」底部触发器图标库，
- *      与小猫同源的实心剪影，viewBox 收紧到图案本身）；
- *   2. 三个图标统一“跟猫一样”的对齐规则：图案等比放大到角色名字形高度，
- *      顶边 = 名字顶边、底边 = 名字底边，宽度按各自宽高比（猫 24:13.9、羊驼 675.84:894.29、姆姆 18:20）。
- *
- * v2.14.10：
- *   1. 名字字形框改用 canvas 实际墨迹扫描（ink）：字体度量盒（actualBoundingBox）比肉眼
- *      看到的字更高，导致三个图标偏大——现在按真实墨迹高度对齐，图标顶边/底边与
- *      名字可见的上下边重合；
- *   2. 猫的 viewBox 收紧直接内置进 SVG 常量，且每次校准都会重新断言（插件热重载、
- *      旧 span 残留时也能自愈，无需刷新页面）；
- *   3. 详情页备注改为“字形顶边对齐角色名顶边”（字形对字形），修复备注与角色名
- *      不在同一行的问题（此前对齐的是按钮盒子，padding/行距造成错位）。
- *
- * v2.14.11：
- *   1. 对齐基准改为“名字位置的上下边距”（h2 行盒），不再对齐字形墨迹本身——
- *      图标等比放大到名字占位高度，顶边/底边与名字位置的顶边/底边重合；
- *   2. 修复幂等判断用“上次写入值”导致兜底尺寸（sizeCatIcon）每轮覆盖对齐结果、
- *      猫图标永远停在兜底小尺寸的问题——改为直接比对元素当前实际样式；
- *   3. 收纳图标姆姆换成西柚（取自「猫猫的猫」图标库，viewBox 收紧，宽高比 1.1909）。
- *
- * v2.14.12：
- *   1. 对齐基准改为“角色名字这三个字的墨迹上下边距”（字形真实顶/底）——实测发现
- *      部分主题里 h2 的行盒非常高（文字只占中间一行），按行盒对齐图标会大得离谱；
- *   2. 墨迹测量用“基线探针（0 宽 inline-block 底边 = 行基线）+ SVG <text> getBBox()”，
- *      SVG 与页面共用同一套字体匹配，比 canvas 更贴近真实渲染，且夹在 1em 内防回退；
- *   3. 图标顶边 = 名字墨迹顶边、底边 = 名字墨迹底边，备注同样改为墨迹顶边对齐。
- *
- * v2.14.13：
- *   1. 按用户提供的实测样本定死对齐基准，不再做任何运行时探测（无探针/canvas/SVG 测量）：
- *      名字墨迹顶边 = h2 盒顶 + 17.5px、墨迹高 19.5px（CCG_NAME_INK_TOP / CCG_NAME_INK_H）；
- *   2. 猫耳朵尖对齐名字最上方、猫下方横线对齐名字最下方；羊驼、西柚同规则；
- *   3. 备注墨迹顶边对齐角色名墨迹顶边（同一组常量）。
- *
- * v2.14.14：
- *   1. 录屏实测发现：部分 fork 会把角色名挪出/清空 #rm_button_selected_ch，按钮盒不可靠——
- *      图标基准改为锚定顶栏行盒（#right-nav-panel-tabs）：墨迹顶 = 行盒顶 +17.5px、高 19.5px，
- *      与名字按钮完全无关（猫/羊驼/西柚位置不再被 fork 的按钮结构影响）；
- *   2. 新增 MutationObserver：fork 重绘/替换头部按钮内容时下一帧立即重对齐，
- *      不再等 1.5 秒定时兜底（修复羊驼图标偶发停在默认位置的跳动）。
- *
- * v2.14.15：
- *   1. 回到 v2.14.9 的对齐观感：图标围绕“角色名字”三个字的墨迹中心上下对称放置
- *      （不再严格顶/底贴字，而是跟名字同中心），两页每次对齐都现量顶栏行盒，
- *      行盒在哪一页图标就贴哪一页——列表/详情切换时图标跟角色名一起移动，零跳动；
- *   2. 图标放大：高度 = 名字墨迹高 × 1.3 ≈ 25.4px（CCG_ICON_SCALE，想再大/再小只改这个数），
- *      宽度仍按各自宽高比（猫约 1.73:1、羊驼约 0.76:1、西柚约 1.19:1）；
- *   3. 备注（详情页）保持“字形顶边对字形顶边”：备注墨迹顶 = 行盒顶 +17.5px。
- *
- * v2.15.0（图标与对齐彻底重写，删除全部旧对齐代码）：
- *   1. 三个图标顶边 = 角色名最上方、底边 = 角色名最下方（高 19.5px，宽度按各自宽高比）；
- *   2. 基准 = 顶栏行盒顶 + 17.5px（定死，不量名字文字、不依赖名字按钮）；
- *   3. 猫两页同一位置：列表页记录墨迹顶，详情页复用记录；
- *   4. 详情页备注第一行与列表页角色名同位置；
- *   5. 对齐只写 translateY 且幂等；定时兜底 + fork 重绘即时重对齐，不会跳动。
- *
- * v2.15.1：
- *   1. 按用户新提供的三张样本（冼兆庭/厉承修/柳谕迟）重定墨迹高：19.5px → 18.5px
- *      （实测名字实心墨迹 y=91.0~109.5），图标底边与名字最下方逐像素重合。
- *
- * v2.15.3（按用户要求回退：参考 v2.14.11 的图标逻辑）：
- *   1. 撤销 v2.15.2 的“自绘覆盖层”方案（黑色补丁与页面背景不一致，观感不符），
- *      完整恢复 v2.14.11 的图标实现：猫/羊驼/西柚仍是注入到原按钮里的 span；
- *   2. 对齐基准 = 名字所在位置的上下边距（h2 行盒的顶边/底边，不是字形墨迹）：
- *      三个图标等比放大到该位置的高度（宽 = 高 × 各自宽高比），顶边/底边与位置贴合；
- *   3. 幂等采用“比对元素当前实际样式，不一致才重写”（v2.14.11 修复版），
- *      兜底尺寸覆盖后也能立即写回正确值；
- *   4. 详情页复用列表页基准（两页同位置），备注第一行与列表页角色名同位置；
- *      1.5 秒定时兜底 + rAF 即时自校准。
- *
- * v2.15.4（用户反馈图标太大，改为等比缩小到名字墨迹）：
- *   1. 对齐基准从“名字位置上下边距（行盒）”改回“名字三个字的真实墨迹上下边”——
- *      按用户参考名字（冼兆庭/柳谕迟/厉承修）实测定死：墨迹顶 = 行盒顶 +17.5px、
- *      墨迹高 18.5px（CCG_NAME_INK_TOP / CCG_NAME_INK_H）；
- *   2. 三个图标等比缩小到墨迹高度（宽 = 高 × 各自宽高比）：猫耳尖贴名字最上方、
- *      猫最下面横线贴名字最下方；羊驼、西柚同规则；
- *   3. 结构保持 v2.15.3（图标注入原按钮、幂等比对当前实际样式、详情页复用列表页基准、
- *      备注第一行与列表页角色名同位置、定时兜底 + rAF）。
- *
- * v2.16.0（图标与对齐彻底重写：删除全部运行时测量 / transform 位移 / 定时自校准代码）：
- *   1. JS 只负责把三个图标注入按钮，不再做任何尺寸探测、位置测量、位移与定时校准；
- *   2. 对齐全部改为纯 CSS 声明式：角色名 h2 行高定为 1、按钮内边距清零，
- *      三个图标（猫 / 羊驼 / 西柚）高度 = 角色名字号、宽度按各自 viewBox 宽高比自动等比
- *      → 图标顶边/底边与角色名顶边/底边完全重合；
- *   3. 两页共用同一条顶栏、全部顶边锚定 → 猫图标在角色页与角色详情页位置天然一致；
- *   4. 详情页备注与列表页角色名共用同一按钮、同一行高 → 备注与角色名上下位置相同。
- *
- * v2.16.1（修复部分 fork 下羊驼被撑大、两页切换头部位移）：
- *   1. 删除详情页 8px margin-top 补偿（该 fork 两页顶栏天然同高，补偿反而错位）；
- *   2. 三个图标改为自身定高 calc(var(--mainFontSize) * 1.15)、绝对定位锚在按钮左上角，
- *      fork 把按钮撑高也不会放大图标（全部由 style.css 负责，JS 不参与）；
- *   3. 角色名/备注按钮改 align-items:flex-start 顶边锚定，文字不再被 fork 的按钮高度居中下压；
- *   4. 新增 ensureHeaderStructure() 结构自愈：只在页面切换事件里把按钮放回顶栏、
- *      补齐图标（纯 DOM 结构操作，不做任何测量/位移/定时任务）。
- *
- * v2.16.2（按用户新截图微调）：
- *   1. 小猫缩小为角色名高度的 0.7 倍并在名字高度内垂直居中（style.css 的 --ccg-cat-scale）；
- *   2. 外链导入按钮 CSS 永久隐藏 + ensureHeaderStructure 里每次补 hidden——
- *      部分 fork 会把它重新显示成占位空按钮，顶开羊驼与西柚之间的距离；
- *   3. 顶栏行 margin-top 20px，整行往下挪；
- *   4. 新增顶栏 MutationObserver（事件驱动、防抖 50ms，非定时任务）：fork 异步重绘
- *      头部时自动补结构 + 隐藏外链按钮，保证猫/羊驼/西柚始终紧贴角色名。
- *
- * v2.16.3（修复羊驼与西柚间距仍然过大——fork 用 inline style 重新显示了外链按钮）：
- *   1. 外链导入按钮彻底移出顶栏 flex 行，放进页面底部的隐藏宿主 #ccg-external-host
- *      （元素保留在 DOM 中，收纳菜单的“外链导入”仍能触发它）——它不再参与顶栏布局，
- *      fork 再怎么改它的 display 也顶不开羊驼和西柚；
- *   2. 隐藏顶栏里“羊驼与西柚之间”的任何未知占位元素（fork 注入的隐形按钮/间隔符）；
- *   3. 自愈时把猫/角色名/羊驼/西柚四个按钮上 fork 强加的 margin/padding 归零，
- *      并把三个图标按钮的宽度强制收敛到图标自身宽度（禁止 fork 撑宽 / flex 拉伸）；
- *   4. 顶栏监听器增加 style/class 属性变化监听（fork 只改样式不挪 DOM 也会触发自愈）；
- *   5. “更多”按钮改为挂在羊驼按钮后面（外链按钮已移出顶栏）。
- *
- * v2.16.4（按用户要求：外链导入不再隐藏，直接挪进收纳菜单）：
- *   1. 外链导入按钮本体直接放进“收纳（···）”菜单当第一行——真实按钮、真实可点，
- *      菜单收起时自然不可见，展开时按菜单行样式显示；删除原来的“隐藏按钮 + 菜单
- *      代理点击”方案；
- *   2. ensureHeaderStructure 会把被 fork 挪回顶栏的外链按钮重新放回菜单
- *      （菜单尚未创建时暂存页面底部隐藏宿主，创建后立即移入）；
- *   3. style.css 新增 #card-feed-menu #external_import_button 菜单行样式
- *      （透明底、整行可点、hover 高亮，与其它菜单行一致）。
- *
- * v2.16.5（按用户反馈与建议：顶栏改为左右布局）：
- *   1. 羊驼 + 西柚挪到顶栏最右侧：放进自建的绝对定位容器 #ccg-right-tools
- *      （锚在顶栏右上角、脱离 flex 流）——fork 在顶栏里塞任何占位元素都
- *      不可能再把羊驼和西柚顶开，两者间距恒为 6px；
- *   2. 外链导入恢复为「按钮本体隐藏 + 收纳菜单里一条自定义菜单行代理触发」——
- *      实测该 fork 的外链按钮是带输入框和头像的组件，直接放进菜单会渲染成
- *      一个空框，因此按钮本体放回隐藏宿主；
- *   3. 角色名 h2 的 overflow 改为 visible（style.css）+ 自愈时归零 h2 的
- *      inline 边距——修复「厉」字顶横被裁掉一截、名字离猫过远的问题。
- *
- * v2.16.6（修复酒馆 1.20.1 升级后「最新打开的角色不再排到前面」）：
- *   1. 根因：1.20.1 起角色对象的 create_date 从毫秒数字变成 ISO 字符串
- *      （Number() 解析得 NaN，导入时间全部归零）；且 date_last_chat 只在
- *      「保存聊天」时更新，单纯打开角色不再更新时间；
- *   2. 排序时间取值改为三档：插件记录的「最近打开」时间（lastOpened，
- *      打开角色即写入并持久化）→ date_last_chat → create_date，全部兼容
- *      毫秒/秒级数字、ISO 字符串与 "YYYY-MM-DD HH:mm" 字符串；
- *   3. 所有打开路径都会记录最近打开并立即就地重排：卡片点击、编辑弹窗的
- *      「打开酒馆编辑器」、角色编辑器打开事件、列表页加载时的当前角色。
- *
- * v2.16.7（按用户反馈修复：最新打开仍被压在下面 + 点击卡面卡顿）：
- *   1. 排序调整：打开过/聊过的卡改到「新导入」之前（收藏仍最前）。1.20.1 起
- *      没聊过天的卡 date_last_chat 恒为 0，会永远卡在“新导入”组顶部，把
- *      刚打开的卡压在下面；
- *   2. 防卡顿：fork 每次重绘都会重新插入 .character_select 原生卡，插件
- *      此前每次都整页重建网格 → 与 fork 互相触发、图片反复重载。现在改为
- *      「就地核对」——原生卡交给 style.css 隐藏、不删不动；只有新导入角色
- *      或 force 时才重建，顺序没变时完全不碰 DOM；
- *   3. recordCharacterOpened 对同一角色去重：列表页被反复重绘/事件连发时
- *      不再重复写时间戳、保存设置、触发重排。
- *
- * v2.16.8（修复点按卡片要多下才能进详情页）：
- *   1. 点按期间绝不碰 DOM：v2.16.6/7 在点击时同步“记录最近打开 + 就地重排”，
- *      会把被点卡片在按压过程中挪位/换节点，Android WebView 因此把手势判定为
- *      滑动，吞掉点击；现在打开角色走 v2.16.5 的干净逻辑，最近打开改由
- *      CHARACTER_EDITOR_OPENED（此宿主进详情页必触发）与列表页加载时记录；
- *   2. 新增 touchend 兜底：点击事件被吞时，轻触（位移 ≤12px）也会触发打开，
- *      600ms 内同一张卡 click/touchend 只触发一次，避免双重打开。
- *
- * v2.16.9（诊断版，修复点按后间隔很久才进详情页）：
- *   1. 点按不再自己拼“打开链”（setActiveCharacter + saveSettingsDebounced 在 1.20.1
- *      宿主上会先触发一次全列表重绘，再等它完成后才进详情页——这就是点完要等很久的
- *      来源），改为把 click 原样派发到酒馆对应的原生角色卡上，走酒馆自己最快的路径；
- *      找不到原生卡时兜底只调用 selectCharacterById（与酒馆原生点卡完全一致）；
- *   2. 屏幕左上角加临时“诊断时间轴”：逐行记录 点按来源 → 原生卡派发结果 →
- *      selectCharacterById 开始/结束 → 编辑器打开事件 的毫秒级耗时，以及列表
- *      重建/重排次数、原生卡 click 处理器源码片段——定位耗时瓶颈用，正式版移除。
- *
- * v2.16.10（修复“返回列表卡顿”，诊断版）：
- *   1. 诊断视频证实：每次从详情页返回列表，宿主都会清空列表块 → 插件整页重建 →
- *      7 张卡全部重新解码图片 = 卡顿来源。现在每张卡只创建一次并缓存节点，
- *      重建时把同一批节点原样装回，图片不重载，列表秒恢复；
- *   2. 打开操作串行化：selectCharacterById 在 1.20.1 宿主上要 0.9~4.9 秒才结束，
- *      期间再点别的卡会造成多个打开流程并发打架；现在上一个没结束前只记下
- *      最新意图、结束后补开；
- *   3. 诊断加码：记录“最近打开”的保存/重排耗时、超过 300ms 的 fetch 请求，
- *      下一版据此收尾移除诊断。
- *
- * v2.16.11（点卡改用酒馆“打开编辑器”快速路径，诊断版）：
- *   1. 诊断视频证实：酒馆“原生打开逻辑”= selectCharacterById，在 1.20.1 宿主上
- *      会同步拉世界书（/api/worldinfo/get 单次 7~14 秒）+ 保存设置——编辑器虽已显示，
- *      整个界面仍要等它拉完，这就是“怎么点都卡”的根源，换任何“原生逻辑”都一样；
- *   2. 点卡现在走酒馆自己的“打开编辑器”路径（setCharacterId + select_selected_character，
- *      与弹窗里“打开酒馆编辑器”按钮完全一致、从未卡过）：编辑器秒开，世界书/聊天
- *      等真正进入聊天时再由宿主按需加载；
- *   3. 整页重建时保留酒馆原生角色卡节点（隐藏不删），不再整批丢弃；
- *   4. 移除 v2.16.10 的“打开串行化”（快速路径瞬间完成，不再需要排队）。
+ * 关键实现决策（后续改动请勿推翻）：
+ *   - 卡片完全用自有 ccg-* DOM 重建，不改造酒馆原生 .character_select：其它扩展只认
+ *     酒馆类名、不会覆盖 ccg-*；原生卡保留在 DOM 中，交给 style.css 隐藏（不删不动）；
+ *   - 布局样式全部由 style.css 声明式控制，JS 只做结构操作，不做测量 / transform / 定时校准；
+ *   - 排序时间源三档：插件自记 lastOpened（打开角色即写入，按头像文件名做 key）→
+ *     date_last_chat → create_date。ST 1.20.1 起 create_date 是 ISO 字符串、
+ *     date_last_chat 只在保存聊天时更新；parseCardTime 兼容毫秒/秒数字与
+ *     ISO / "YYYY-MM-DD HH:mm" 字符串；
+ *   - 卡片节点缓存（ccgCardCache）：宿主每次从详情页返回列表都会清空列表块，
+ *     复用缓存节点可避免整页重建时图片重新解码；
+ *   - 就地重排优先：顺序没变完全不碰 DOM，只有新导入角色或 force 时才整页重建；
+ *   - 点卡打开角色走「打开编辑器」快速路径（setCharacterId + select_selected_character）：
+ *     酒馆原生 selectCharacterById 在 1.20.1 宿主上会先拉世界书 7~14 秒
+ *     （/api/worldinfo/get），那是「点卡卡顿」的根源，勿改回；
+ *   - 点按防吞：touchstart 记坐标、touchend 位移 ≤12px 视为轻触触发打开，
+ *     600ms 内同一张卡 click/touchend 只触发一次（Android WebView 会把
+ *     点按期间挪动 DOM 的手势判定成滑动而吞掉点击）。
  */
-
 import {
     eventSource,
     event_types,
@@ -383,9 +36,6 @@ import {
     printCharacters,
     select_selected_character,
     setCharacterId,
-    selectCharacterById,
-    setActiveCharacter,
-    setActiveGroup,
 } from '../../../../script.js';
 import { extension_settings } from '../../../../scripts/extensions.js';
 import { tags, tag_map } from '../../../../scripts/tags.js';
@@ -409,51 +59,6 @@ const defaultSettings = {
 };
 
 let currentQuery = '';
-
-/* ------------------------------------------------------------------ *
- * v2.16.9 临时诊断工具（定位「点按到进详情页」的耗时去向，正式版移除）：
- * 屏幕左上角的小时间轴，逐行记录 点按来源 → 派发原生卡 → selectCharacterById
- * 开始/结束 → 编辑器打开事件 的每一步耗时，以及列表重建/重排次数。
- * ------------------------------------------------------------------ */
-const ccgDbgRows = [];
-let ccgBlockMutations = 0;
-function ccgDbg(tag) {
-    try {
-        const t = Math.round(performance.now());
-        ccgDbgRows.push(t + 'ms ' + tag);
-        if (ccgDbgRows.length > 12) ccgDbgRows.shift();
-        let el = document.getElementById('ccg-dbg');
-        if (!el) {
-            el = document.createElement('div');
-            el.id = 'ccg-dbg';
-            el.style.cssText = 'position:fixed;left:6px;top:46px;z-index:2147483647;'
-                + 'background:rgba(0,0,0,0.74);color:#7CFC00;font:11px/1.45 monospace;'
-                + 'padding:5px 7px;max-width:96vw;pointer-events:none;'
-                + 'white-space:pre-wrap;border-radius:4px;';
-            document.body.appendChild(el);
-        }
-        el.textContent = 'CCG v2.16.9 诊断\n' + ccgDbgRows.join('\n');
-    } catch (e) { /* 诊断失败不影响功能 */ }
-}
-
-/* v2.16.10 诊断：包一层 fetch，超过 300ms 的请求打出来——宿主“打开角色后还在忙”
-   的那 0.9~4.9 秒如果花在网络请求上，会在这里现形（正式版移除）。 */
-try {
-    if (typeof window !== 'undefined' && typeof window.fetch === 'function' && !window.__ccgFetchWrapped) {
-        window.__ccgFetchWrapped = true;
-        const origFetch = window.fetch;
-        window.fetch = function (...args) {
-            const t0 = performance.now();
-            let url = '';
-            try { url = String((args[0] && (args[0].url || args[0])) || '').slice(0, 60); } catch (e) { /* ignore */ }
-            return origFetch.apply(this, args).then((resp) => {
-                const dt = Math.round(performance.now() - t0);
-                if (dt > 300) ccgDbg('fetch ' + dt + 'ms ' + url);
-                return resp;
-            });
-        };
-    }
-} catch (e) { /* 诊断失败不影响功能 */ }
 
 /* ------------------------------------------------------------------ *
  * 设置
@@ -771,9 +376,6 @@ function buildHeader() {
         forceInline(topSwap, { display: 'none' });
     }
 
-    // 1.5) v2.16.5：外链导入按钮本体保持隐藏（fork 的该按钮是带输入框/头像的组件，
-    //       直接显示会渲染成空框）；收纳菜单里另有一条自定义“外链导入”行代理触发它。
-
     // 2) 搜索框：放在按钮栏下方，按角色名 / 标签搜索
     if (!$('#card-feed-search').length) {
         const wrap = $('<div>', { id: 'card-feed-search', class: 'card-feed-search' });
@@ -1074,15 +676,29 @@ function recordCharacterOpened(chid) {
     if (!c || !c.avatar) return;
     const store = getLastOpenedStore();
     if (store[c.avatar] > 0 && lastRecordedAvatar === c.avatar) return;
-    const t0 = performance.now();
     store[c.avatar] = Date.now();
     lastRecordedAvatar = c.avatar;
     saveSettingsDebounced();
-    const t1 = performance.now();
     reorderCardsInPlace();
-    const t2 = performance.now();
-    // v2.16.10 诊断：看“记录最近打开”里哪一步在拖慢打开后的瞬间
-    ccgDbg('rec 保存+' + Math.round(t1 - t0) + 'ms 重排+' + Math.round(t2 - t1) + 'ms');
+}
+
+/* 打开角色编辑器（快速路径）：setCharacterId + select_selected_character。
+   勿改回 selectCharacterById——它在 1.20.1 宿主上会先拉世界书 7~14 秒，
+   那是「点卡卡顿」的根源。世界书/聊天等真正进入聊天时由宿主按需加载。 */
+function openCharacterEditor(chid) {
+    if (!Number.isFinite(chid) || !characters[chid]) return;
+    try {
+        setCharacterId(chid);
+        recordCharacterOpened(chid);
+        select_selected_character(chid);
+        // 兜底：若宿主没有派发编辑器打开事件，手动同步顶部备注（幂等）
+        setTimeout(() => {
+            ensureHeaderStructure();
+            if (isEditorOpen()) applyEditorHeader(chid);
+        }, 0);
+    } catch (err) {
+        console.error('[character-card-gallery] 打开角色编辑器失败', err);
+    }
 }
 
 /* 列表可见时，把已有卡片按新排序就地重排（不整页重建，避免闪烁）；
@@ -1159,11 +775,8 @@ function ensureImportIcon(importBtn) {
     importBtn.appendChild(sp);
 }
 
-/* v2.16.0：以上所有“图标对齐代码”（尺寸探测、墨迹测量、transform 位移、定时自校准）
-   已全部删除。三个图标（猫 / 羊驼 / 西柚）的大小与位置由 style.css 声明式控制：
-   高度 = 角色名字号、行高 1、顶边锚定 → 顶边/底边与角色名完全重合；
-   两页共用同一条顶栏 → 猫图标两页同位置、详情页备注与列表页角色名上下位置相同。 */
-
+/* 三个图标（猫 / 羊驼 / 西柚）的大小与位置全部由 style.css 声明式控制，
+   JS 只负责注入图标，不做任何测量 / transform 位移 / 定时自校准。 */
 
 /* 顶部 导入角色卡 / 收纳（···）按钮：列表页显示，详情（编辑器）页隐藏。
    外链导入已并入收纳菜单，按钮本体始终隐藏（功能由菜单代触发）。 */
@@ -1178,7 +791,8 @@ function setHeaderButtonsVisible(visible) {
             forceInline(el, { display: 'none' });
         }
     }
-    // 外链导入按钮本体在收纳菜单里（v2.16.4），菜单收起时自然不可见，无需单独隐藏
+    // 外链导入按钮本体始终藏在隐藏宿主里（收纳菜单中另有一条代理行触发它），无需单独处理；
+    // 只确保菜单在切页时收起
     const menu = document.getElementById('card-feed-menu');
     if (menu) menu.classList.remove('open');
 }
@@ -1226,7 +840,6 @@ function applyEditorHeader(chid) {
    传 force=true 时，即使已是 ccg 卡，也会按收藏/最近时间重新排序并重绘
    （收藏、编辑保存后都需要 force）。 */
 function renderCards(force) {
-    const t0 = performance.now();
     const block = document.getElementById('rm_print_characters_block');
     if (!block) return;
 
@@ -1258,8 +871,6 @@ function renderCards(force) {
     });
     if (existing.length && !force && !hasNewChids) {
         reorderCardsInPlace();
-        ccgDbg('render:重排 +' + Math.round(performance.now() - t0) + 'ms mut=' + ccgBlockMutations);
-        ccgBlockMutations = 0;
         return;
     }
 
@@ -1315,12 +926,10 @@ function renderCards(force) {
         if (card) grid.appendChild(card);
     }
 
-    // v2.16.11：酒馆的原生角色卡保留在块里（交给 style.css 隐藏，不删不动）——
+    // 酒馆的原生角色卡保留在块里（交给 style.css 隐藏，不删不动）——
     // 宿主自己的列表逻辑可能依赖这些节点，整页重建时不再把它们一起扔掉。
     block.replaceChildren(grid, ...stCards, ...extras);
     applySearch(currentQuery);
-    ccgDbg('render:重建' + (force ? '(force)' : '') + ' +' + Math.round(performance.now() - t0) + 'ms 卡数=' + chids.length + ' mut=' + ccgBlockMutations);
-    ccgBlockMutations = 0;
 }
 
 /* ------------------------------------------------------------------ *
@@ -1452,13 +1061,7 @@ function openEditDialog(chid) {
         e.preventDefault();
         e.stopPropagation();
         close();
-        try {
-            setCharacterId(chid);
-            recordCharacterOpened(chid);
-            select_selected_character(chid);
-        } catch (err) {
-            console.error('[card-gallery] 打开酒馆编辑器失败', err);
-        }
+        openCharacterEditor(chid);
     });
     overlay.find('.card-feed-dialog-save').on('click', async (e) => {
         e.preventDefault();
@@ -1592,50 +1195,20 @@ jQuery(() => {
     // 3) 顶部工具栏：只留 导入角色卡 + 外链导入，其余收进“更多”
     safe('工具栏', buildHeader);
 
-    // 4) 卡片点击：选角色 / 打开编辑弹窗 / 收藏（ST 原生 click 只绑定在 .character_select 上）
-    //    v2.16.9：点按不再自己拼“打开链”，而是把点击事件原样派发到酒馆对应的原生角色卡上，
-    //    让酒馆走它自己最熟悉的打开路径（与用户点原生卡完全一致，fork 的专属逻辑也一并生效）。
-    //    v2.16.8 的 setActiveCharacter + saveSettingsDebounced 在 1.20.1 宿主上会先触发一次
-    //    全列表重绘（转圈），之后才进详情页——这就是“点完隔很久才进”的来源之一。
-    //    touchend 兜底保留：click 被吞时轻触（位移 ≤12px）也能打开，600ms 去重防双重打开。
+    // 4) 卡片点击：打开角色编辑器 / 编辑弹窗 / 收藏。
+    //    点按走 openCharacterEditor 快速路径；touchend 兜底防 WebView 吞点击，
+    //    600ms 内同一张卡 click/touchend 只触发一次（防双重打开）。
     safe('卡片点击', () => {
         let lastCardTap = { chid: -1, t: 0 };
 
-        // v2.16.11：点卡不再走 selectCharacterById。
-        // 诊断视频证实：酒馆“原生打开逻辑”= selectCharacterById，它在 1.20.1 宿主上
-        // 会同步去拉世界书（/api/worldinfo/get 一次 7~14 秒）+ 保存设置，编辑器虽然
-        // 0.8 秒就显示，但整个界面要等它拉完才不卡——这就是“怎么点都卡”的根源。
-        // 现在改用酒馆自己的“打开编辑器”快速路径（setCharacterId + select_selected_character，
-        // 与弹窗里的“打开酒馆编辑器”按钮完全一致，那一路从未卡过）：
-        // 编辑器秒开，世界书/聊天等真正进聊天时再由宿主自己按需加载。
-        function openCharacterById(id, tapStart) {
-            ccgDbg('open(快速路径) chid=' + id);
-            try {
-                setCharacterId(id);
-                recordCharacterOpened(id);
-                select_selected_character(id);
-                ccgDbg('编辑器路径完成 +' + Math.round(performance.now() - tapStart) + 'ms');
-                // 兜底：若宿主没有因该路径派发编辑器打开事件，手动同步顶部备注（幂等）
-                setTimeout(() => {
-                    ensureHeaderStructure();
-                    if (isEditorOpen()) applyEditorHeader(id);
-                }, 0);
-            } catch (err) {
-                console.error('[character-card-gallery] 打开角色失败', err);
-                ccgDbg('open失败 ' + err.message);
-            }
-        }
-
-        // 统一入口：click 与 touchend 都走这里，600ms 内同一张卡只触发一次（防双重打开）
-        function tapCard(card, target, src) {
+        function tapCard(card, target) {
             if (target && target.closest('.ccg-edit, .ccg-fav')) return;
             const id = Number(card && card.getAttribute('data-chid'));
             if (!Number.isFinite(id)) return;
             const now = Date.now();
             if (now - lastCardTap.t < 600 && lastCardTap.chid === id) return;
             lastCardTap = { chid: id, t: now };
-            ccgDbg('tap(' + src + ') chid=' + id);
-            openCharacterById(id, performance.now());
+            openCharacterEditor(id);
         }
 
         // 记录 touchstart 位置：touchend 时位移超过约 12px 视为滚动，不触发打开
@@ -1654,11 +1227,11 @@ jQuery(() => {
                 const dy = ct.clientY - this.__ccgTy;
                 if (dx * dx + dy * dy > 144) return; // 滚动，不触发
             }
-            tapCard(this, e.target, 'touchend');
+            tapCard(this, e.target);
         });
 
         $(document).on('click', '.ccg-card', function (e) {
-            tapCard(this, e.target, 'click');
+            tapCard(this, e.target);
         });
         $(document).on('click', '.ccg-edit', function (e) {
             e.stopPropagation();
@@ -1679,24 +1252,12 @@ jQuery(() => {
     // 5) 立即重构一次（若角色列表已渲染）
     safe('卡片重构', renderCards);
 
-    // 6) 角色列表每次重绘后自动重新重构，并把顶部恢复为“角色名 + 导入/外链/更多”
+    // 6) 角色列表每次重绘后自动重新重构，并把顶部恢复为“角色名 + 导入/更多”
     safe('重绘监听', () => {
         eventSource.on(event_types.CHARACTER_PAGE_LOADED, () => {
-            ccgDbg('page-loaded');
-            // v2.16.9 诊断：第一次列表加载时，读酒馆原生角色卡的 click 处理器源码，
-            // 确认原生打开路径到底是什么（写进屏幕时间轴，供录屏读取）
-            try {
-                if (typeof jQuery !== 'undefined' && jQuery._data) {
-                    const nativeEl = document.querySelector('#rm_print_characters_block .character_select');
-                    const evs = (nativeEl && jQuery._data(nativeEl, 'events')) || {};
-                    const clicks = evs.click || [];
-                    ccgDbg('原生卡handler数=' + clicks.length);
-                    if (clicks.length) ccgDbg('handler:' + String(clicks[0].handler).slice(0, 180));
-                }
-            } catch (err) { /* 诊断失败不影响功能 */ }
             disableNativeGrid();
             ensureHeaderStructure();
-            // v2.16.6：把“当前激活的角色”记为最近打开（列表页加载时激活角色就是刚打开/正在用的角色；
+            // 把“当前激活的角色”记为最近打开（列表页加载时的激活角色就是刚打开/正在用的角色；
             // 记录是幂等的，不会改变已有排序）
             try {
                 const ctx = (typeof SillyTavern !== 'undefined' && SillyTavern.getContext)
@@ -1716,7 +1277,6 @@ jQuery(() => {
     // 6.5) 角色详情（编辑器）打开时，顶部显示角色备注、隐藏导入/外链/更多
     safe('编辑器顶部备注', () => {
         eventSource.on(event_types.CHARACTER_EDITOR_OPENED, (chid) => {
-            ccgDbg('editor-opened chid=' + chid);
             recordCharacterOpened(chid);
             ensureHeaderStructure();
             // 延后一帧，等 ST 把名字写完再覆盖成备注
@@ -1735,7 +1295,6 @@ jQuery(() => {
         if (block) {
             let timer = null;
             const observer = new MutationObserver(() => {
-                ccgBlockMutations++;
                 clearTimeout(timer);
                 timer = setTimeout(() => renderCards(), 80);
             });
