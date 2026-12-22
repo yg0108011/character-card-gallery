@@ -315,6 +315,16 @@
  *      一个空框，因此按钮本体放回隐藏宿主；
  *   3. 角色名 h2 的 overflow 改为 visible（style.css）+ 自愈时归零 h2 的
  *      inline 边距——修复「厉」字顶横被裁掉一截、名字离猫过远的问题。
+ *
+ * v2.16.6（修复酒馆 1.20.1 升级后「最新打开的角色不再排到前面」）：
+ *   1. 根因：1.20.1 起角色对象的 create_date 从毫秒数字变成 ISO 字符串
+ *      （Number() 解析得 NaN，导入时间全部归零）；且 date_last_chat 只在
+ *      「保存聊天」时更新，单纯打开角色不再更新时间；
+ *   2. 排序时间取值改为三档：插件记录的「最近打开」时间（lastOpened，
+ *      打开角色即写入并持久化）→ date_last_chat → create_date，全部兼容
+ *      毫秒/秒级数字、ISO 字符串与 "YYYY-MM-DD HH:mm" 字符串；
+ *   3. 所有打开路径都会记录最近打开并立即就地重排：卡片点击、编辑弹窗的
+ *      「打开酒馆编辑器」、角色编辑器打开事件、列表页加载时的当前角色。
  */
 
 import {
@@ -344,6 +354,10 @@ const defaultSettings = {
     notes: {},
     /** 本插件的收藏集合，key 为角色头像文件名，value 为 true */
     favorites: {},
+    /** v2.16.6：「最近打开」记录，key 为角色头像文件名，value 为打开时间戳（ms）。
+        ST 1.20.1 起只有“保存聊天”才更新 date_last_chat，单纯打开角色不再更新，
+        所以插件自己记录打开时间，保证“最新打开的排到最前面”。 */
+    lastOpened: {},
 };
 
 let currentQuery = '';
@@ -371,6 +385,31 @@ function getFavoritesStore() {
         extension_settings[extensionName].favorites = {};
     }
     return extension_settings[extensionName].favorites;
+}
+
+function getLastOpenedStore() {
+    if (!extension_settings[extensionName].lastOpened) {
+        extension_settings[extensionName].lastOpened = {};
+    }
+    return extension_settings[extensionName].lastOpened;
+}
+
+/* 解析角色卡时间字段（毫秒时间戳）：
+   ST 1.20.1 起 create_date 是 ISO 字符串（如 2026-12-23T08:00:00.000Z），
+   老版本可能是毫秒/秒级数字或 "YYYY-MM-DD HH:mm" 字符串，全部兼容。 */
+function parseCardTime(v) {
+    if (v === undefined || v === null || v === '') return 0;
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        // 秒级时间戳（10 位左右）换算成毫秒，毫秒级（13 位）原样返回
+        return v < 1e12 ? v * 1000 : v;
+    }
+    if (typeof v === 'string') {
+        const n = Number(v);
+        if (Number.isFinite(n) && n > 0) return n < 1e12 ? n * 1000 : n;
+        const t = Date.parse(v.includes('T') ? v : v.replace(' ', 'T'));
+        if (Number.isFinite(t)) return t;
+    }
+    return 0;
 }
 
 /* 是否收藏：
@@ -882,18 +921,55 @@ function buildCcgCard(chid) {
     return card;
 }
 
-/* 排序键：收藏最前 → 其次“新导入”（还没打开聊过天的卡）→ 最后“最近打开”。
-   新导入的按导入时间（create_date）从新到旧；打开过的按最近打开/聊天时间
-   （date_last_chat）从新到旧。 */
+/* 排序键：收藏最前 → 其次“新导入”（没打开过也没聊过的卡）→ 最后“最近打开”。
+   时间取值优先级（v2.16.6）：
+   1) 插件记录的“最近打开”时间（打开角色时写入，1.20.1 起 ST 不再在打开时更新 date_last_chat）；
+   2) date_last_chat（最近聊天/保存聊天时间，毫秒或可解析字符串）；
+   3) create_date（导入时间；1.20.1 起是 ISO 字符串）。 */
 function cardSortKey(chid) {
     const c = characters[chid];
     if (!c) return { fav: false, isNew: false, time: 0 };
-    const lastChat = Number(c.date_last_chat) || 0;
-    const created = Number(c.create_date) || 0;
-    // 没有聊天记录 = 导入后还没打开过，视为“新导入的卡”
-    const isNew = lastChat <= 0;
-    const time = isNew ? created : lastChat;
+    const openedAt = Number(getLastOpenedStore()[c.avatar]) || 0;
+    const lastChat = parseCardTime(c.date_last_chat);
+    const created = parseCardTime(c.create_date);
+    // 没打开过、也没聊天记录 = 导入后还没用过的“新导入的卡”
+    const isNew = lastChat <= 0 && openedAt <= 0;
+    const time = openedAt > 0 ? openedAt : (lastChat > 0 ? lastChat : created);
     return { fav: isFav(chid), isNew, time };
+}
+
+/* 两张卡之间的排序比较：收藏最前 → 新导入其次 → 时间从新到旧 */
+function compareChids(a, b) {
+    const ka = cardSortKey(a);
+    const kb = cardSortKey(b);
+    if (ka.fav !== kb.fav) return ka.fav ? -1 : 1;
+    if (ka.isNew !== kb.isNew) return ka.isNew ? -1 : 1;
+    return kb.time - ka.time;
+}
+
+/* 记录“刚刚打开了这个角色”，并把列表里已有的卡片立即重排到前面。
+   v2.16.6：1.20.1 不再在打开角色时更新 date_last_chat，插件自己记录打开时间。 */
+function recordCharacterOpened(chid) {
+    if (chid === undefined || chid === null) return;
+    const c = characters[chid];
+    if (!c || !c.avatar) return;
+    const store = getLastOpenedStore();
+    store[c.avatar] = Date.now();
+    saveSettingsDebounced();
+    reorderCardsInPlace();
+}
+
+/* 列表可见时，把已有卡片按新排序就地重排（不整页重建，避免闪烁） */
+function reorderCardsInPlace() {
+    const grid = document.querySelector('#rm_print_characters_block .ccg-grid');
+    if (!grid) return;
+    const cards = Array.from(grid.querySelectorAll('.ccg-card'));
+    if (cards.length < 2) return;
+    cards.sort((a, b) => compareChids(
+        Number(a.getAttribute('data-chid')),
+        Number(b.getAttribute('data-chid')),
+    ));
+    for (const card of cards) grid.appendChild(card); // appendChild 会移动已有节点
 }
 
 /* 把当前角色卡滚动到可视区中央（保存/收藏后保持“还在这张卡这里”） */
@@ -1078,13 +1154,7 @@ function renderCards(force) {
     });
 
     // 排序：收藏最前 → 新导入（还没打开过）其次 → 最后按“最近打开”时间从新到旧
-    chids.sort((a, b) => {
-        const ka = cardSortKey(a);
-        const kb = cardSortKey(b);
-        if (ka.fav !== kb.fav) return ka.fav ? -1 : 1;
-        if (ka.isNew !== kb.isNew) return ka.isNew ? -1 : 1;
-        return kb.time - ka.time;
-    });
+    chids.sort(compareChids);
 
     for (const chid of chids) {
         const card = buildCcgCard(chid);
@@ -1226,6 +1296,7 @@ function openEditDialog(chid) {
         close();
         try {
             setCharacterId(chid);
+            recordCharacterOpened(chid);
             select_selected_character(chid);
         } catch (err) {
             console.error('[card-gallery] 打开酒馆编辑器失败', err);
@@ -1369,6 +1440,7 @@ jQuery(() => {
             try {
                 setActiveCharacter(id);
                 setActiveGroup(null);
+                recordCharacterOpened(id);
                 saveSettingsDebounced();
                 await selectCharacterById(id);
             } catch (err) {
@@ -1399,6 +1471,18 @@ jQuery(() => {
         eventSource.on(event_types.CHARACTER_PAGE_LOADED, () => {
             disableNativeGrid();
             ensureHeaderStructure();
+            // v2.16.6：把“当前激活的角色”记为最近打开（列表页加载时激活角色就是刚打开/正在用的角色；
+            // 记录是幂等的，不会改变已有排序）
+            try {
+                const ctx = (typeof SillyTavern !== 'undefined' && SillyTavern.getContext)
+                    ? SillyTavern.getContext()
+                    : null;
+                if (ctx && ctx.characterId !== undefined && ctx.characterId !== null) {
+                    recordCharacterOpened(ctx.characterId);
+                }
+            } catch (err) {
+                console.error('[character-card-gallery] 记录最近打开失败', err);
+            }
             renderCards();
             applyListHeader();
         });
@@ -1407,6 +1491,7 @@ jQuery(() => {
     // 6.5) 角色详情（编辑器）打开时，顶部显示角色备注、隐藏导入/外链/更多
     safe('编辑器顶部备注', () => {
         eventSource.on(event_types.CHARACTER_EDITOR_OPENED, (chid) => {
+            recordCharacterOpened(chid);
             ensureHeaderStructure();
             // 延后一帧，等 ST 把名字写完再覆盖成备注
             setTimeout(() => {
