@@ -31,6 +31,13 @@
  *     已渲染的 ccg 卡核对——chid 已不存在（角色被删除）的卡立即移除并清缓存；
  *     每张卡记录构建时的 avatar/name 指纹，同一 chid 换了人（删除后序号前移、
  *     改名、换头像）就整页重建。不核对会出「删了的卡还在、点进去是别的卡」。
+ *   - 浅层数据补全（v2.18.0）：ST 1.20.1 的列表角色是 shallow 的（只有名字/头像
+ *     等基础字段，没有 description/data）。酒馆原生打开会先 unshallowCharacter
+ *     拉全量数据再填充编辑器；插件走快速路径秒开编辑器后，必须在后台补全数据
+ *     并重刷一次编辑器字段，否则「角色描述」等全是空白（看起来像内容被删了）。
+ *   - 防穿刺点击（v2.18.0）：点卡秒开编辑器后，系统会在约 300ms 后补发一次
+ *     同坐标的 click，落点已是详情页的头像 → 误触发「更换图片」。打开后在
+ *     document 捕获阶段短暂拦截同坐标的 click（900ms / 半径 70px）。
  */
 import {
     eventSource,
@@ -696,20 +703,107 @@ function recordCharacterOpened(chid) {
     reorderCardsInPlace();
 }
 
+/* 拉取角色的完整数据（ST 1.20.1 的列表角色是 shallow 的：只有名字/头像等
+   基础字段，没有 description/data）。酒馆原生点开路径会先 unshallowCharacter
+   再填编辑器；插件走快速路径秒开编辑器后，在后台补全数据并重刷编辑器字段。
+   优先调用宿主自己的 unshallowCharacter（如果有导出），否则自己请求
+   /api/characters/get（与上游 getOneCharacter 相同的接口）。 */
+async function loadFullCharacter(chid) {
+    const character = characters[chid];
+    if (!character || !character.avatar || character.avatar === 'none') return false;
+    // 已经是完整数据就不用再拉
+    if (!character.shallow && character.data) return false;
+    try {
+        const mod = await import('../../../../script.js');
+        if (typeof mod.unshallowCharacter === 'function') {
+            await mod.unshallowCharacter(chid);
+            return true;
+        }
+        if (typeof mod.getRequestHeaders === 'function') {
+            const resp = await fetch('/api/characters/get', {
+                method: 'POST',
+                headers: mod.getRequestHeaders(),
+                body: JSON.stringify({ avatar_url: character.avatar }),
+            });
+            if (resp.ok) {
+                const full = await resp.json();
+                if (full && full.name) {
+                    full.chat = String(full.chat || '');
+                    if (characters[chid] && characters[chid].chat) full.chat = characters[chid].chat;
+                    characters[chid] = full;
+                    return true;
+                }
+            }
+        }
+    } catch (err) {
+        /* 宿主没有相关导出或请求失败：不阻塞打开流程 */
+    }
+    return false;
+}
+
+/* 防“穿刺点击”：点卡秒开编辑器后，系统会在约 300ms 后补发一次同坐标的 click，
+   这时该位置的元素已经换成详情页的头像 → 会误触发「更换图片」。
+   打开编辑器后短暂拦截同坐标的 click（900ms 内、半径 70px）。 */
+let ghostTapGuard = null;
+function guardGhostTap(x, y) {
+    if (typeof x !== 'number' || typeof y !== 'number') return;
+    const t0 = Date.now();
+    const handler = (e) => {
+        if (Date.now() - t0 > 900) {
+            document.removeEventListener('click', handler, true);
+            if (ghostTapGuard === handler) ghostTapGuard = null;
+            return;
+        }
+        const cx = (typeof e.clientX === 'number') ? e.clientX : x;
+        const cy = (typeof e.clientY === 'number') ? e.clientY : y;
+        if (Math.abs(cx - x) <= 70 && Math.abs(cy - y) <= 70) {
+            e.stopPropagation();
+            e.preventDefault();
+            document.removeEventListener('click', handler, true);
+            if (ghostTapGuard === handler) ghostTapGuard = null;
+        }
+    };
+    if (ghostTapGuard) document.removeEventListener('click', ghostTapGuard, true);
+    ghostTapGuard = handler;
+    document.addEventListener('click', handler, true);
+}
+
 /* 打开角色编辑器（快速路径）：setCharacterId + select_selected_character。
    勿改回 selectCharacterById——它在 1.20.1 宿主上会先拉世界书 7~14 秒，
-   那是「点卡卡顿」的根源。世界书/聊天等真正进入聊天时由宿主按需加载。 */
-function openCharacterEditor(chid) {
+   那是「点卡卡顿」的根源。世界书/聊天等真正进入聊天时由宿主按需加载。
+   v2.18.0：秒开后后台补全浅层数据，再重刷一次编辑器字段（否则描述等全空白）。 */
+async function openCharacterEditor(chid, tapX, tapY) {
     if (!Number.isFinite(chid) || !characters[chid]) return;
     try {
         setCharacterId(chid);
         recordCharacterOpened(chid);
         select_selected_character(chid);
+        guardGhostTap(tapX, tapY);
         // 兜底：若宿主没有派发编辑器打开事件，手动同步顶部备注（幂等）
         setTimeout(() => {
             ensureHeaderStructure();
             if (isEditorOpen()) applyEditorHeader(chid);
         }, 0);
+        // 浅层数据补全：拉全量数据后重刷编辑器字段（编辑器还停留在这张卡时才刷）
+        loadFullCharacter(chid).then((loaded) => {
+            if (!loaded) return;
+            let stillOnThisCard = false;
+            try {
+                const ctx = (typeof SillyTavern !== 'undefined' && SillyTavern.getContext)
+                    ? SillyTavern.getContext()
+                    : null;
+                stillOnThisCard = Boolean(ctx && String(ctx.characterId) === String(chid));
+            } catch (err) { /* 忽略 */ }
+            if (!stillOnThisCard) return;
+            try {
+                select_selected_character(chid);
+            } catch (err) {
+                console.error('[character-card-gallery] 刷新编辑器字段失败', err);
+            }
+            setTimeout(() => {
+                if (isEditorOpen()) applyEditorHeader(chid);
+            }, 0);
+        });
     } catch (err) {
         console.error('[character-card-gallery] 打开角色编辑器失败', err);
     }
@@ -1238,14 +1332,14 @@ jQuery(() => {
     safe('卡片点击', () => {
         let lastCardTap = { chid: -1, t: 0 };
 
-        function tapCard(card, target) {
+        function tapCard(card, target, x, y) {
             if (target && target.closest('.ccg-edit, .ccg-fav')) return;
             const id = Number(card && card.getAttribute('data-chid'));
             if (!Number.isFinite(id)) return;
             const now = Date.now();
             if (now - lastCardTap.t < 600 && lastCardTap.chid === id) return;
             lastCardTap = { chid: id, t: now };
-            openCharacterEditor(id);
+            openCharacterEditor(id, x, y);
         }
 
         // 记录 touchstart 位置：touchend 时位移超过约 12px 视为滚动，不触发打开
@@ -1264,11 +1358,15 @@ jQuery(() => {
                 const dy = ct.clientY - this.__ccgTy;
                 if (dx * dx + dy * dy > 144) return; // 滚动，不触发
             }
-            tapCard(this, e.target);
+            tapCard(this, e.target, ct && ct.clientX, ct && ct.clientY);
         });
 
         $(document).on('click', '.ccg-card', function (e) {
-            tapCard(this, e.target);
+            const cx = (typeof e.clientX === 'number') ? e.clientX
+                : (e.originalEvent && typeof e.originalEvent.clientX === 'number' ? e.originalEvent.clientX : undefined);
+            const cy = (typeof e.clientY === 'number') ? e.clientY
+                : (e.originalEvent && typeof e.originalEvent.clientY === 'number' ? e.originalEvent.clientY : undefined);
+            tapCard(this, e.target, cx, cy);
         });
         $(document).on('click', '.ccg-edit', function (e) {
             e.stopPropagation();
