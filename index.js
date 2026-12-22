@@ -336,6 +336,14 @@
  *      或 force 时才重建，顺序没变时完全不碰 DOM；
  *   3. recordCharacterOpened 对同一角色去重：列表页被反复重绘/事件连发时
  *      不再重复写时间戳、保存设置、触发重排。
+ *
+ * v2.16.8（修复点按卡片要多下才能进详情页）：
+ *   1. 点按期间绝不碰 DOM：v2.16.6/7 在点击时同步“记录最近打开 + 就地重排”，
+ *      会把被点卡片在按压过程中挪位/换节点，Android WebView 因此把手势判定为
+ *      滑动，吞掉点击；现在打开角色走 v2.16.5 的干净逻辑，最近打开改由
+ *      CHARACTER_EDITOR_OPENED（此宿主进详情页必触发）与列表页加载时记录；
+ *   2. 新增 touchend 兜底：点击事件被吞时，轻触（位移 ≤12px）也会触发打开，
+ *      600ms 内同一张卡 click/touchend 只触发一次，避免双重打开。
  */
 
 import {
@@ -1466,20 +1474,56 @@ jQuery(() => {
     safe('工具栏', buildHeader);
 
     // 4) 卡片点击：选角色 / 打开编辑弹窗 / 收藏（ST 原生 click 只绑定在 .character_select 上）
+    //    v2.16.8：点按期间绝不碰 DOM（v2.16.6/7 会在点击时记录并重排，移动被点卡片会让
+    //    Android WebView 把手势判定成滑动、吞掉点击）。打开角色走干净的 v2.16.5 逻辑，
+    //    “最近打开”记录交给角色编辑器打开事件（CHARACTER_EDITOR_OPENED，此宿主打开
+    //    详情页必触发）。另加 touchend 兜底：click 被吞时也能触发打开。
     safe('卡片点击', () => {
-        $(document).on('click', '.ccg-card', async function (e) {
-            if (e.target.closest('.ccg-edit, .ccg-fav')) return;
-            const id = Number(this.getAttribute('data-chid'));
-            if (!Number.isFinite(id)) return;
+        let lastCardTap = { chid: -1, t: 0 };
+
+        async function openCharacterById(id) {
             try {
                 setActiveCharacter(id);
                 setActiveGroup(null);
-                recordCharacterOpened(id);
                 saveSettingsDebounced();
                 await selectCharacterById(id);
             } catch (err) {
                 console.error('[character-card-gallery] 选择角色失败', err);
             }
+        }
+
+        // 统一入口：click 与 touchend 都走这里，600ms 内同一张卡只触发一次（防双重打开）
+        function tapCard(card, target) {
+            if (target && target.closest('.ccg-edit, .ccg-fav')) return;
+            const id = Number(card && card.getAttribute('data-chid'));
+            if (!Number.isFinite(id)) return;
+            const now = Date.now();
+            if (now - lastCardTap.t < 600 && lastCardTap.chid === id) return;
+            lastCardTap = { chid: id, t: now };
+            openCharacterById(id);
+        }
+
+        // 记录 touchstart 位置：touchend 时位移超过约 12px 视为滚动，不触发打开
+        $(document).on('touchstart', '.ccg-card', function (e) {
+            const t = e.originalEvent && e.originalEvent.touches && e.originalEvent.touches[0];
+            if (t) {
+                this.__ccgTx = t.clientX;
+                this.__ccgTy = t.clientY;
+            }
+        });
+
+        $(document).on('touchend', '.ccg-card', function (e) {
+            const ct = e.originalEvent && e.originalEvent.changedTouches && e.originalEvent.changedTouches[0];
+            if (ct && typeof this.__ccgTx === 'number') {
+                const dx = ct.clientX - this.__ccgTx;
+                const dy = ct.clientY - this.__ccgTy;
+                if (dx * dx + dy * dy > 144) return; // 滚动，不触发
+            }
+            tapCard(this, e.target);
+        });
+
+        $(document).on('click', '.ccg-card', function (e) {
+            tapCard(this, e.target);
         });
         $(document).on('click', '.ccg-edit', function (e) {
             e.stopPropagation();
