@@ -344,6 +344,15 @@
  *      CHARACTER_EDITOR_OPENED（此宿主进详情页必触发）与列表页加载时记录；
  *   2. 新增 touchend 兜底：点击事件被吞时，轻触（位移 ≤12px）也会触发打开，
  *      600ms 内同一张卡 click/touchend 只触发一次，避免双重打开。
+ *
+ * v2.16.9（诊断版，修复点按后间隔很久才进详情页）：
+ *   1. 点按不再自己拼“打开链”（setActiveCharacter + saveSettingsDebounced 在 1.20.1
+ *      宿主上会先触发一次全列表重绘，再等它完成后才进详情页——这就是点完要等很久的
+ *      来源），改为把 click 原样派发到酒馆对应的原生角色卡上，走酒馆自己最快的路径；
+ *      找不到原生卡时兜底只调用 selectCharacterById（与酒馆原生点卡完全一致）；
+ *   2. 屏幕左上角加临时“诊断时间轴”：逐行记录 点按来源 → 原生卡派发结果 →
+ *      selectCharacterById 开始/结束 → 编辑器打开事件 的毫秒级耗时，以及列表
+ *      重建/重排次数、原生卡 click 处理器源码片段——定位耗时瓶颈用，正式版移除。
  */
 
 import {
@@ -380,6 +389,32 @@ const defaultSettings = {
 };
 
 let currentQuery = '';
+
+/* ------------------------------------------------------------------ *
+ * v2.16.9 临时诊断工具（定位「点按到进详情页」的耗时去向，正式版移除）：
+ * 屏幕左上角的小时间轴，逐行记录 点按来源 → 派发原生卡 → selectCharacterById
+ * 开始/结束 → 编辑器打开事件 的每一步耗时，以及列表重建/重排次数。
+ * ------------------------------------------------------------------ */
+const ccgDbgRows = [];
+let ccgBlockMutations = 0;
+function ccgDbg(tag) {
+    try {
+        const t = Math.round(performance.now());
+        ccgDbgRows.push(t + 'ms ' + tag);
+        if (ccgDbgRows.length > 12) ccgDbgRows.shift();
+        let el = document.getElementById('ccg-dbg');
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'ccg-dbg';
+            el.style.cssText = 'position:fixed;left:6px;top:46px;z-index:2147483647;'
+                + 'background:rgba(0,0,0,0.74);color:#7CFC00;font:11px/1.45 monospace;'
+                + 'padding:5px 7px;max-width:96vw;pointer-events:none;'
+                + 'white-space:pre-wrap;border-radius:4px;';
+            document.body.appendChild(el);
+        }
+        el.textContent = 'CCG v2.16.9 诊断\n' + ccgDbgRows.join('\n');
+    } catch (e) { /* 诊断失败不影响功能 */ }
+}
 
 /* ------------------------------------------------------------------ *
  * 设置
@@ -1123,6 +1158,7 @@ function applyEditorHeader(chid) {
    传 force=true 时，即使已是 ccg 卡，也会按收藏/最近时间重新排序并重绘
    （收藏、编辑保存后都需要 force）。 */
 function renderCards(force) {
+    const t0 = performance.now();
     const block = document.getElementById('rm_print_characters_block');
     if (!block) return;
 
@@ -1154,6 +1190,8 @@ function renderCards(force) {
     });
     if (existing.length && !force && !hasNewChids) {
         reorderCardsInPlace();
+        ccgDbg('render:重排 +' + Math.round(performance.now() - t0) + 'ms mut=' + ccgBlockMutations);
+        ccgBlockMutations = 0;
         return;
     }
 
@@ -1205,6 +1243,8 @@ function renderCards(force) {
 
     block.replaceChildren(grid, ...extras);
     applySearch(currentQuery);
+    ccgDbg('render:重建' + (force ? '(force)' : '') + ' +' + Math.round(performance.now() - t0) + 'ms 卡数=' + chids.length + ' mut=' + ccgBlockMutations);
+    ccgBlockMutations = 0;
 }
 
 /* ------------------------------------------------------------------ *
@@ -1474,33 +1514,56 @@ jQuery(() => {
     safe('工具栏', buildHeader);
 
     // 4) 卡片点击：选角色 / 打开编辑弹窗 / 收藏（ST 原生 click 只绑定在 .character_select 上）
-    //    v2.16.8：点按期间绝不碰 DOM（v2.16.6/7 会在点击时记录并重排，移动被点卡片会让
-    //    Android WebView 把手势判定成滑动、吞掉点击）。打开角色走干净的 v2.16.5 逻辑，
-    //    “最近打开”记录交给角色编辑器打开事件（CHARACTER_EDITOR_OPENED，此宿主打开
-    //    详情页必触发）。另加 touchend 兜底：click 被吞时也能触发打开。
+    //    v2.16.9：点按不再自己拼“打开链”，而是把点击事件原样派发到酒馆对应的原生角色卡上，
+    //    让酒馆走它自己最熟悉的打开路径（与用户点原生卡完全一致，fork 的专属逻辑也一并生效）。
+    //    v2.16.8 的 setActiveCharacter + saveSettingsDebounced 在 1.20.1 宿主上会先触发一次
+    //    全列表重绘（转圈），之后才进详情页——这就是“点完隔很久才进”的来源之一。
+    //    touchend 兜底保留：click 被吞时轻触（位移 ≤12px）也能打开，600ms 去重防双重打开。
     safe('卡片点击', () => {
         let lastCardTap = { chid: -1, t: 0 };
 
-        async function openCharacterById(id) {
+        function dispatchNativeClick(id) {
+            const block = document.getElementById('rm_print_characters_block');
+            const native = block && block.querySelector(
+                '.character_select[data-chid="' + id + '"]'
+            );
+            if (!native) return false;
             try {
-                setActiveCharacter(id);
-                setActiveGroup(null);
-                saveSettingsDebounced();
+                native.dispatchEvent(new MouseEvent('click', {
+                    bubbles: true,
+                    cancelable: true,
+                    view: window,
+                }));
+                return true;
+            } catch (err) {
+                ccgDbg('native-dispatch失败 ' + err.message);
+                return false;
+            }
+        }
+
+        async function openCharacterById(id, tapStart) {
+            ccgDbg('open chid=' + id + '（原生卡派发' + (dispatchNativeClick(id) ? '✓' : '✗，走兜底') + '）');
+            // 找不到原生卡（列表未渲染该角色）时兜底：只做和原生点击相同的一件事
+            try {
                 await selectCharacterById(id);
+                ccgDbg('sel结束 +' + Math.round(performance.now() - tapStart) + 'ms');
             } catch (err) {
                 console.error('[character-card-gallery] 选择角色失败', err);
+                ccgDbg('sel失败 ' + err.message);
             }
         }
 
         // 统一入口：click 与 touchend 都走这里，600ms 内同一张卡只触发一次（防双重打开）
-        function tapCard(card, target) {
+        function tapCard(card, target, src) {
             if (target && target.closest('.ccg-edit, .ccg-fav')) return;
             const id = Number(card && card.getAttribute('data-chid'));
             if (!Number.isFinite(id)) return;
             const now = Date.now();
             if (now - lastCardTap.t < 600 && lastCardTap.chid === id) return;
             lastCardTap = { chid: id, t: now };
-            openCharacterById(id);
+            ccgDbg('tap(' + src + ') chid=' + id);
+            const tapStart = performance.now();
+            openCharacterById(id, tapStart);
         }
 
         // 记录 touchstart 位置：touchend 时位移超过约 12px 视为滚动，不触发打开
@@ -1519,11 +1582,11 @@ jQuery(() => {
                 const dy = ct.clientY - this.__ccgTy;
                 if (dx * dx + dy * dy > 144) return; // 滚动，不触发
             }
-            tapCard(this, e.target);
+            tapCard(this, e.target, 'touchend');
         });
 
         $(document).on('click', '.ccg-card', function (e) {
-            tapCard(this, e.target);
+            tapCard(this, e.target, 'click');
         });
         $(document).on('click', '.ccg-edit', function (e) {
             e.stopPropagation();
@@ -1547,6 +1610,18 @@ jQuery(() => {
     // 6) 角色列表每次重绘后自动重新重构，并把顶部恢复为“角色名 + 导入/外链/更多”
     safe('重绘监听', () => {
         eventSource.on(event_types.CHARACTER_PAGE_LOADED, () => {
+            ccgDbg('page-loaded');
+            // v2.16.9 诊断：第一次列表加载时，读酒馆原生角色卡的 click 处理器源码，
+            // 确认原生打开路径到底是什么（写进屏幕时间轴，供录屏读取）
+            try {
+                if (typeof jQuery !== 'undefined' && jQuery._data) {
+                    const nativeEl = document.querySelector('#rm_print_characters_block .character_select');
+                    const evs = (nativeEl && jQuery._data(nativeEl, 'events')) || {};
+                    const clicks = evs.click || [];
+                    ccgDbg('原生卡handler数=' + clicks.length);
+                    if (clicks.length) ccgDbg('handler:' + String(clicks[0].handler).slice(0, 180));
+                }
+            } catch (err) { /* 诊断失败不影响功能 */ }
             disableNativeGrid();
             ensureHeaderStructure();
             // v2.16.6：把“当前激活的角色”记为最近打开（列表页加载时激活角色就是刚打开/正在用的角色；
@@ -1569,6 +1644,7 @@ jQuery(() => {
     // 6.5) 角色详情（编辑器）打开时，顶部显示角色备注、隐藏导入/外链/更多
     safe('编辑器顶部备注', () => {
         eventSource.on(event_types.CHARACTER_EDITOR_OPENED, (chid) => {
+            ccgDbg('editor-opened chid=' + chid);
             recordCharacterOpened(chid);
             ensureHeaderStructure();
             // 延后一帧，等 ST 把名字写完再覆盖成备注
@@ -1587,6 +1663,7 @@ jQuery(() => {
         if (block) {
             let timer = null;
             const observer = new MutationObserver(() => {
+                ccgBlockMutations++;
                 clearTimeout(timer);
                 timer = setTimeout(() => renderCards(), 80);
             });
