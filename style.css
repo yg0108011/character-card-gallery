@@ -403,6 +403,14 @@
 
 /* ---------- 角色卡网格（两列大图，自有 ccg-* 节点） ---------- */
 /* 关键布局由 index.js 的 renderCards() 用 inline + !important 强写，这里仅作兜底 */
+
+/* v2.16.7：fork 每次重绘列表都会重新插入 ST 原生 .character_select 卡，
+   直接隐藏（不删节点）——删除会触发 fork 再重绘，两边互相触发导致列表
+   反复跳变、图片反复重载（卡顿）。隐藏后网格交给 .ccg-grid 独占。 */
+#rm_print_characters_block .character_select {
+    display: none !important;
+}
+
 #rm_print_characters_block .ccg-grid {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;

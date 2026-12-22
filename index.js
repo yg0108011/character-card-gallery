@@ -325,6 +325,17 @@
  *      毫秒/秒级数字、ISO 字符串与 "YYYY-MM-DD HH:mm" 字符串；
  *   3. 所有打开路径都会记录最近打开并立即就地重排：卡片点击、编辑弹窗的
  *      「打开酒馆编辑器」、角色编辑器打开事件、列表页加载时的当前角色。
+ *
+ * v2.16.7（按用户反馈修复：最新打开仍被压在下面 + 点击卡面卡顿）：
+ *   1. 排序调整：打开过/聊过的卡改到「新导入」之前（收藏仍最前）。1.20.1 起
+ *      没聊过天的卡 date_last_chat 恒为 0，会永远卡在“新导入”组顶部，把
+ *      刚打开的卡压在下面；
+ *   2. 防卡顿：fork 每次重绘都会重新插入 .character_select 原生卡，插件
+ *      此前每次都整页重建网格 → 与 fork 互相触发、图片反复重载。现在改为
+ *      「就地核对」——原生卡交给 style.css 隐藏、不删不动；只有新导入角色
+ *      或 force 时才重建，顺序没变时完全不碰 DOM；
+ *   3. recordCharacterOpened 对同一角色去重：列表页被反复重绘/事件连发时
+ *      不再重复写时间戳、保存设置、触发重排。
  */
 
 import {
@@ -921,11 +932,10 @@ function buildCcgCard(chid) {
     return card;
 }
 
-/* 排序键：收藏最前 → 其次“新导入”（没打开过也没聊过的卡）→ 最后“最近打开”。
-   时间取值优先级（v2.16.6）：
-   1) 插件记录的“最近打开”时间（打开角色时写入，1.20.1 起 ST 不再在打开时更新 date_last_chat）；
-   2) date_last_chat（最近聊天/保存聊天时间，毫秒或可解析字符串）；
-   3) create_date（导入时间；1.20.1 起是 ISO 字符串）。 */
+/* 排序键（v2.16.7 调整）：收藏最前 → 其次“打开过/聊过的卡”按最近打开时间从新到旧
+   （优先插件记录的 lastOpened，其次 date_last_chat）→ 最后“新导入”（没打开过也没聊过，
+   按导入时间从新到旧）。v2.16.6 及之前“新导入”排在“打开过”前面，1.20.1 起没聊过天的卡
+   date_last_chat 恒为 0，会一直卡在列表顶部，把刚打开的卡压住——所以打开过的改到前面。 */
 function cardSortKey(chid) {
     const c = characters[chid];
     if (!c) return { fav: false, isNew: false, time: 0 };
@@ -938,38 +948,47 @@ function cardSortKey(chid) {
     return { fav: isFav(chid), isNew, time };
 }
 
-/* 两张卡之间的排序比较：收藏最前 → 新导入其次 → 时间从新到旧 */
+/* 两张卡之间的排序比较：收藏最前 → 打开过其次（v2.16.7 起在“新导入”之前）→ 时间从新到旧 */
 function compareChids(a, b) {
     const ka = cardSortKey(a);
     const kb = cardSortKey(b);
     if (ka.fav !== kb.fav) return ka.fav ? -1 : 1;
-    if (ka.isNew !== kb.isNew) return ka.isNew ? -1 : 1;
+    if (ka.isNew !== kb.isNew) return ka.isNew ? 1 : -1;
     return kb.time - ka.time;
 }
 
 /* 记录“刚刚打开了这个角色”，并把列表里已有的卡片立即重排到前面。
-   v2.16.6：1.20.1 不再在打开角色时更新 date_last_chat，插件自己记录打开时间。 */
+   v2.16.6：1.20.1 不再在打开角色时更新 date_last_chat，插件自己记录打开时间。
+   v2.16.7：同一角色重复触发（如列表页被 fork 反复重绘、PAGE_LOADED 连发）时跳过，
+   不再重复写时间戳/保存设置/碰 DOM——防止连锁重绘造成卡顿。 */
+let lastRecordedAvatar = null;
 function recordCharacterOpened(chid) {
     if (chid === undefined || chid === null) return;
     const c = characters[chid];
     if (!c || !c.avatar) return;
     const store = getLastOpenedStore();
+    if (store[c.avatar] > 0 && lastRecordedAvatar === c.avatar) return;
     store[c.avatar] = Date.now();
+    lastRecordedAvatar = c.avatar;
     saveSettingsDebounced();
     reorderCardsInPlace();
 }
 
-/* 列表可见时，把已有卡片按新排序就地重排（不整页重建，避免闪烁） */
+/* 列表可见时，把已有卡片按新排序就地重排（不整页重建，避免闪烁）；
+   顺序已经正确时完全不碰 DOM（v2.16.7，防止触发监听器连锁重绘）。 */
 function reorderCardsInPlace() {
     const grid = document.querySelector('#rm_print_characters_block .ccg-grid');
     if (!grid) return;
     const cards = Array.from(grid.querySelectorAll('.ccg-card'));
     if (cards.length < 2) return;
-    cards.sort((a, b) => compareChids(
-        Number(a.getAttribute('data-chid')),
-        Number(b.getAttribute('data-chid')),
-    ));
-    for (const card of cards) grid.appendChild(card); // appendChild 会移动已有节点
+    const sorted = cards
+        .slice()
+        .sort((a, b) => compareChids(
+            Number(a.getAttribute('data-chid')),
+            Number(b.getAttribute('data-chid')),
+        ));
+    if (sorted.every((card, i) => card === cards[i])) return;
+    for (const card of sorted) grid.appendChild(card); // appendChild 会移动已有节点
 }
 
 /* 把当前角色卡滚动到可视区中央（保存/收藏后保持“还在这张卡这里”） */
@@ -1102,7 +1121,7 @@ function renderCards(force) {
     // 第一次：从 ST 原生卡拿 chid；重绘时：从已有的 ccg 卡拿 chid
     const stCards = Array.from(block.querySelectorAll('.character_select'));
     const existing = Array.from(block.querySelectorAll('.ccg-card'));
-    if (!stCards.length && !(force && existing.length)) return;
+    if (!stCards.length && !existing.length) return;
 
     const seen = new Set();
     const chids = [];
@@ -1114,6 +1133,21 @@ function renderCards(force) {
     };
     stCards.forEach(st => pushId(Number(st.getAttribute('data-chid') || st.dataset.chid)));
     existing.forEach(c => pushId(Number(c.getAttribute('data-chid'))));
+
+    /* v2.16.7 就地核对：已有 ccg 网格时不再整页重建——
+       fork 每次重绘都会重新插入 .character_select 原生卡，如果我们也每次推倒重建，
+       两边互相触发，列表会来回跳变、图片反复重载（卡顿）。
+       现在：fork 的原生卡交给 style.css 永久隐藏，不删不动；
+       只有出现「新导入的角色」或 force 时才真正重建，否则只做就地重排。 */
+    const existingIds = new Set(existing.map(c => Number(c.getAttribute('data-chid'))));
+    const hasNewChids = stCards.some(st => {
+        const id = Number(st.getAttribute('data-chid') || st.dataset.chid);
+        return Number.isFinite(id) && !existingIds.has(id);
+    });
+    if (existing.length && !force && !hasNewChids) {
+        reorderCardsInPlace();
+        return;
+    }
 
     // 非角色块（空状态/返回块/群聊块等）原样保留，追加到网格后面
     const extras = Array.from(block.children).filter(el =>
@@ -1153,7 +1187,7 @@ function renderCards(force) {
         boxSizing: 'border-box',
     });
 
-    // 排序：收藏最前 → 新导入（还没打开过）其次 → 最后按“最近打开”时间从新到旧
+    // 排序：收藏最前 → 打开过其次（v2.16.7 起在“新导入”之前）→ 时间从新到旧
     chids.sort(compareChids);
 
     for (const chid of chids) {
