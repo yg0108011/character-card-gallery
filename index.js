@@ -363,6 +363,16 @@
  *      最新意图、结束后补开；
  *   3. 诊断加码：记录“最近打开”的保存/重排耗时、超过 300ms 的 fetch 请求，
  *      下一版据此收尾移除诊断。
+ *
+ * v2.16.11（点卡改用酒馆“打开编辑器”快速路径，诊断版）：
+ *   1. 诊断视频证实：酒馆“原生打开逻辑”= selectCharacterById，在 1.20.1 宿主上
+ *      会同步拉世界书（/api/worldinfo/get 单次 7~14 秒）+ 保存设置——编辑器虽已显示，
+ *      整个界面仍要等它拉完，这就是“怎么点都卡”的根源，换任何“原生逻辑”都一样；
+ *   2. 点卡现在走酒馆自己的“打开编辑器”路径（setCharacterId + select_selected_character，
+ *      与弹窗里“打开酒馆编辑器”按钮完全一致、从未卡过）：编辑器秒开，世界书/聊天
+ *      等真正进入聊天时再由宿主按需加载；
+ *   3. 整页重建时保留酒馆原生角色卡节点（隐藏不删），不再整批丢弃；
+ *   4. 移除 v2.16.10 的“打开串行化”（快速路径瞬间完成，不再需要排队）。
  */
 
 import {
@@ -1305,7 +1315,9 @@ function renderCards(force) {
         if (card) grid.appendChild(card);
     }
 
-    block.replaceChildren(grid, ...extras);
+    // v2.16.11：酒馆的原生角色卡保留在块里（交给 style.css 隐藏，不删不动）——
+    // 宿主自己的列表逻辑可能依赖这些节点，整页重建时不再把它们一起扔掉。
+    block.replaceChildren(grid, ...stCards, ...extras);
     applySearch(currentQuery);
     ccgDbg('render:重建' + (force ? '(force)' : '') + ' +' + Math.round(performance.now() - t0) + 'ms 卡数=' + chids.length + ' mut=' + ccgBlockMutations);
     ccgBlockMutations = 0;
@@ -1588,51 +1600,29 @@ jQuery(() => {
     //    touchend 兜底保留：click 被吞时轻触（位移 ≤12px）也能打开，600ms 去重防双重打开。
     safe('卡片点击', () => {
         let lastCardTap = { chid: -1, t: 0 };
-        // v2.16.10：打开操作串行化——selectCharacterById 在 1.20.1 宿主上要 0.9~4.9 秒
-        // 才结束（诊断视频实测），期间再点别的卡会让宿主同时处理多个打开流程互相打架；
-        // 现在上一个没结束前先记下最新意图，结束后再补开，UI 不再抖动。
-        let ccgOpenInFlight = null;
-        let ccgPendingOpen = null;
 
-        function dispatchNativeClick(id) {
-            const block = document.getElementById('rm_print_characters_block');
-            const native = block && block.querySelector(
-                '.character_select[data-chid="' + id + '"]'
-            );
-            if (!native) return false;
+        // v2.16.11：点卡不再走 selectCharacterById。
+        // 诊断视频证实：酒馆“原生打开逻辑”= selectCharacterById，它在 1.20.1 宿主上
+        // 会同步去拉世界书（/api/worldinfo/get 一次 7~14 秒）+ 保存设置，编辑器虽然
+        // 0.8 秒就显示，但整个界面要等它拉完才不卡——这就是“怎么点都卡”的根源。
+        // 现在改用酒馆自己的“打开编辑器”快速路径（setCharacterId + select_selected_character，
+        // 与弹窗里的“打开酒馆编辑器”按钮完全一致，那一路从未卡过）：
+        // 编辑器秒开，世界书/聊天等真正进聊天时再由宿主自己按需加载。
+        function openCharacterById(id, tapStart) {
+            ccgDbg('open(快速路径) chid=' + id);
             try {
-                native.dispatchEvent(new MouseEvent('click', {
-                    bubbles: true,
-                    cancelable: true,
-                    view: window,
-                }));
-                return true;
+                setCharacterId(id);
+                recordCharacterOpened(id);
+                select_selected_character(id);
+                ccgDbg('编辑器路径完成 +' + Math.round(performance.now() - tapStart) + 'ms');
+                // 兜底：若宿主没有因该路径派发编辑器打开事件，手动同步顶部备注（幂等）
+                setTimeout(() => {
+                    ensureHeaderStructure();
+                    if (isEditorOpen()) applyEditorHeader(id);
+                }, 0);
             } catch (err) {
-                ccgDbg('native-dispatch失败 ' + err.message);
-                return false;
-            }
-        }
-
-        async function openCharacterById(id, tapStart) {
-            ccgOpenInFlight = id;
-            ccgDbg('open chid=' + id + '（原生卡派发' + (dispatchNativeClick(id) ? '✓' : '✗，走兜底') + '）');
-            // 找不到原生卡（列表未渲染该角色）时兜底：只做和原生点击相同的一件事
-            try {
-                await selectCharacterById(id);
-                ccgDbg('sel结束 +' + Math.round(performance.now() - tapStart) + 'ms');
-            } catch (err) {
-                console.error('[character-card-gallery] 选择角色失败', err);
-                ccgDbg('sel失败 ' + err.message);
-            } finally {
-                ccgOpenInFlight = null;
-                // 等待期间用户又点了别的卡：补开最后那张（太久的意图作废）
-                if (ccgPendingOpen && performance.now() - ccgPendingOpen.t0 < 3000) {
-                    const next = ccgPendingOpen;
-                    ccgPendingOpen = null;
-                    openCharacterById(next.id, next.t0);
-                } else {
-                    ccgPendingOpen = null;
-                }
+                console.error('[character-card-gallery] 打开角色失败', err);
+                ccgDbg('open失败 ' + err.message);
             }
         }
 
@@ -1645,13 +1635,7 @@ jQuery(() => {
             if (now - lastCardTap.t < 600 && lastCardTap.chid === id) return;
             lastCardTap = { chid: id, t: now };
             ccgDbg('tap(' + src + ') chid=' + id);
-            const tapStart = performance.now();
-            if (ccgOpenInFlight !== null) {
-                ccgDbg('上个打开未结束，先记下 chid=' + id);
-                ccgPendingOpen = { id, t0: tapStart };
-                return;
-            }
-            openCharacterById(id, tapStart);
+            openCharacterById(id, performance.now());
         }
 
         // 记录 touchstart 位置：touchend 时位移超过约 12px 视为滚动，不触发打开
