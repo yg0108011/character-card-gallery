@@ -26,7 +26,11 @@
  *     （/api/worldinfo/get），那是「点卡卡顿」的根源，勿改回；
  *   - 点按防吞：touchstart 记坐标、touchend 位移 ≤12px 视为轻触触发打开，
  *     600ms 内同一张卡 click/touchend 只触发一次（Android WebView 会把
- *     点按期间挪动 DOM 的手势判定成滑动而吞掉点击）。
+ *     点按期间挪动 DOM 的手势判定成滑动而吞掉点击）；
+ *   - 卡片与角色「对账」（v2.17.1）：每次渲染都拿原生卡集合 + characters 与
+ *     已渲染的 ccg 卡核对——chid 已不存在（角色被删除）的卡立即移除并清缓存；
+ *     每张卡记录构建时的 avatar/name 指纹，同一 chid 换了人（删除后序号前移、
+ *     改名、换头像）就整页重建。不核对会出「删了的卡还在、点进去是别的卡」。
  */
 import {
     eventSource,
@@ -570,15 +574,22 @@ function buildCcgCard(chid) {
 
     const cached = ccgCardCache.get(chid);
     if (cached) {
-        // 收藏按钮状态随时可能变：复用节点时现场同步类名/提示
-        const fav = isFav(chid);
-        const favBtn = cached.querySelector('.ccg-fav');
-        if (favBtn) {
-            favBtn.classList.toggle('ccg-fav-on', fav);
-            favBtn.title = fav ? '取消收藏' : '收藏';
-            favBtn.setAttribute('aria-label', fav ? '取消收藏' : '收藏');
+        // 同一 chid 换了人（删除角色后序号前移/改名/换头像）→ 旧节点已对不上，
+        // 丢弃重建，否则会显示“别人的卡”（v2.17.1）
+        if (cached.dataset.ccgAvatar !== String(character.avatar || '')
+            || cached.dataset.ccgName !== String(character.name || '')) {
+            ccgCardCache.delete(chid);
+        } else {
+            // 收藏按钮状态随时可能变：复用节点时现场同步类名/提示
+            const fav = isFav(chid);
+            const favBtn = cached.querySelector('.ccg-fav');
+            if (favBtn) {
+                favBtn.classList.toggle('ccg-fav-on', fav);
+                favBtn.title = fav ? '取消收藏' : '收藏';
+                favBtn.setAttribute('aria-label', fav ? '取消收藏' : '收藏');
+            }
+            return cached;
         }
-        return cached;
     }
 
     const card = document.createElement('div');
@@ -586,6 +597,9 @@ function buildCcgCard(chid) {
     card.setAttribute('data-chid', String(chid));
     card.setAttribute('role', 'button');
     card.setAttribute('tabindex', '0');
+    // 构建时的角色指纹：渲染时靠它识别「chid 还在但已换人」的卡
+    card.dataset.ccgAvatar = String(character.avatar || '');
+    card.dataset.ccgName = String(character.name || '');
 
     const media = document.createElement('div');
     media.className = 'ccg-media';
@@ -848,31 +862,54 @@ function renderCards(force) {
     const existing = Array.from(block.querySelectorAll('.ccg-card'));
     if (!stCards.length && !existing.length) return;
 
-    const seen = new Set();
-    const chids = [];
-    const pushId = (id) => {
-        if (Number.isFinite(id) && !seen.has(id)) {
-            seen.add(id);
-            chids.push(id);
-        }
-    };
-    stCards.forEach(st => pushId(Number(st.getAttribute('data-chid') || st.dataset.chid)));
-    existing.forEach(c => pushId(Number(c.getAttribute('data-chid'))));
-
-    /* v2.16.7 就地核对：已有 ccg 网格时不再整页重建——
-       fork 每次重绘都会重新插入 .character_select 原生卡，如果我们也每次推倒重建，
-       两边互相触发，列表会来回跳变、图片反复重载（卡顿）。
-       现在：fork 的原生卡交给 style.css 永久隐藏，不删不动；
-       只有出现「新导入的角色」或 force 时才真正重建，否则只做就地重排。 */
-    const existingIds = new Set(existing.map(c => Number(c.getAttribute('data-chid'))));
-    const hasNewChids = stCards.some(st => {
+    // 宿主原生卡的当前 chid 集合（characters 里存在才算有效）
+    const nativeIds = [];
+    const nativeSeen = new Set();
+    for (const st of stCards) {
         const id = Number(st.getAttribute('data-chid') || st.dataset.chid);
-        return Number.isFinite(id) && !existingIds.has(id);
-    });
-    if (existing.length && !force && !hasNewChids) {
+        if (Number.isFinite(id) && characters[id] && !nativeSeen.has(id)) {
+            nativeSeen.add(id);
+            nativeIds.push(id);
+        }
+    }
+
+    /* v2.17.1 对账：宿主删除角色后序号会前移（chid 被复用），
+       缓存的旧卡会变成“幽灵卡”——显示着已删角色，点开却是别人。
+       每次渲染先核对已渲染的 ccg 卡：
+       ① chid 已不存在（characters 里没了）→ 移出网格并清缓存；
+       ② chid 还在但 avatar/name 指纹变了（同一序号换了人）→ 标记重建。 */
+    let dirty = false;
+    const survivingIds = [];
+    for (const card of existing) {
+        const id = Number(card.getAttribute('data-chid'));
+        if (!Number.isFinite(id)) continue;
+        const c = characters[id];
+        if (!c) {
+            ccgCardCache.delete(id);
+            card.remove();
+            dirty = true;
+            continue;
+        }
+        if (card.dataset.ccgAvatar !== String(c.avatar || '')
+            || card.dataset.ccgName !== String(c.name || '')) {
+            dirty = true;
+        }
+        survivingIds.push(id);
+    }
+
+    /* 就地核对（v2.16.7）：fork 每次重绘都会重新插入 .character_select 原生卡，
+       如果我们也每次推倒重建，两边互相触发，列表会来回跳变、图片反复重载（卡顿）。
+       现在：fork 的原生卡交给 style.css 永久隐藏，不删不动；
+       只有 新导入角色 / 换人（dirty）/ force 时才真正重建，否则只做就地重排。 */
+    const hasNewChids = nativeIds.some(id => !survivingIds.includes(id));
+    if (!dirty && !force && !hasNewChids) {
         reorderCardsInPlace();
         return;
     }
+
+    // 重建用的 chid：原生卡是宿主真身、优先采信；没有原生卡时退回现存 ccg 卡
+    const chids = nativeIds.length ? nativeIds.slice() : survivingIds.slice();
+    if (!chids.length) return;
 
     // 非角色块（空状态/返回块/群聊块等）原样保留，追加到网格后面
     const extras = Array.from(block.children).filter(el =>
