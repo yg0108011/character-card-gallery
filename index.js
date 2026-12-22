@@ -35,9 +35,11 @@
  *     等基础字段，没有 description/data）。酒馆原生打开会先 unshallowCharacter
  *     拉全量数据再填充编辑器；插件走快速路径秒开编辑器后，必须在后台补全数据
  *     并重刷一次编辑器字段，否则「角色描述」等全是空白（看起来像内容被删了）。
- *   - 防穿刺点击（v2.18.0）：点卡秒开编辑器后，系统会在约 300ms 后补发一次
- *     同坐标的 click，落点已是详情页的头像 → 误触发「更换图片」。打开后在
- *     document 捕获阶段短暂拦截同坐标的 click（900ms / 半径 70px）。
+ *   - 防穿刺点击（v2.18.0 / v2.18.1）：点卡秒开编辑器后，系统会在约 300ms 后
+ *     补发一次同坐标的 click，落点已是详情页的头像 → 误触发「更换图片」。
+ *     v2.18.1 起在源头取消：touchend 打开编辑器时 preventDefault，浏览器按规范
+ *     不再合成这次 click；同坐标拦截（900ms / 半径 70px）保留作为兜底
+ *     （覆盖鼠标点击路径和不守规范的 WebView）。
  */
 import {
     eventSource,
@@ -1333,13 +1335,14 @@ jQuery(() => {
         let lastCardTap = { chid: -1, t: 0 };
 
         function tapCard(card, target, x, y) {
-            if (target && target.closest('.ccg-edit, .ccg-fav')) return;
+            if (target && target.closest('.ccg-edit, .ccg-fav')) return false;
             const id = Number(card && card.getAttribute('data-chid'));
-            if (!Number.isFinite(id)) return;
+            if (!Number.isFinite(id)) return false;
             const now = Date.now();
-            if (now - lastCardTap.t < 600 && lastCardTap.chid === id) return;
+            if (now - lastCardTap.t < 600 && lastCardTap.chid === id) return false;
             lastCardTap = { chid: id, t: now };
             openCharacterEditor(id, x, y);
+            return true;
         }
 
         // 记录 touchstart 位置：touchend 时位移超过约 12px 视为滚动，不触发打开
@@ -1358,7 +1361,12 @@ jQuery(() => {
                 const dy = ct.clientY - this.__ccgTy;
                 if (dx * dx + dy * dy > 144) return; // 滚动，不触发
             }
-            tapCard(this, e.target, ct && ct.clientX, ct && ct.clientY);
+            // 打开成功 → 取消本次触摸的 click 合成（v2.18.1，从源头消灭穿刺点击：
+            // 规范规定 touchend preventDefault 后浏览器不再补发 click）。
+            // 点的是收藏/编辑按钮时 tapCard 返回 false，不取消，按钮照常工作。
+            if (tapCard(this, e.target, ct && ct.clientX, ct && ct.clientY)) {
+                try { e.preventDefault(); } catch (err) { /* 忽略 */ }
+            }
         });
 
         $(document).on('click', '.ccg-card', function (e) {
