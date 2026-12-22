@@ -353,6 +353,16 @@
  *   2. 屏幕左上角加临时“诊断时间轴”：逐行记录 点按来源 → 原生卡派发结果 →
  *      selectCharacterById 开始/结束 → 编辑器打开事件 的毫秒级耗时，以及列表
  *      重建/重排次数、原生卡 click 处理器源码片段——定位耗时瓶颈用，正式版移除。
+ *
+ * v2.16.10（修复“返回列表卡顿”，诊断版）：
+ *   1. 诊断视频证实：每次从详情页返回列表，宿主都会清空列表块 → 插件整页重建 →
+ *      7 张卡全部重新解码图片 = 卡顿来源。现在每张卡只创建一次并缓存节点，
+ *      重建时把同一批节点原样装回，图片不重载，列表秒恢复；
+ *   2. 打开操作串行化：selectCharacterById 在 1.20.1 宿主上要 0.9~4.9 秒才结束，
+ *      期间再点别的卡会造成多个打开流程并发打架；现在上一个没结束前只记下
+ *      最新意图、结束后补开；
+ *   3. 诊断加码：记录“最近打开”的保存/重排耗时、超过 300ms 的 fetch 请求，
+ *      下一版据此收尾移除诊断。
  */
 
 import {
@@ -415,6 +425,25 @@ function ccgDbg(tag) {
         el.textContent = 'CCG v2.16.9 诊断\n' + ccgDbgRows.join('\n');
     } catch (e) { /* 诊断失败不影响功能 */ }
 }
+
+/* v2.16.10 诊断：包一层 fetch，超过 300ms 的请求打出来——宿主“打开角色后还在忙”
+   的那 0.9~4.9 秒如果花在网络请求上，会在这里现形（正式版移除）。 */
+try {
+    if (typeof window !== 'undefined' && typeof window.fetch === 'function' && !window.__ccgFetchWrapped) {
+        window.__ccgFetchWrapped = true;
+        const origFetch = window.fetch;
+        window.fetch = function (...args) {
+            const t0 = performance.now();
+            let url = '';
+            try { url = String((args[0] && (args[0].url || args[0])) || '').slice(0, 60); } catch (e) { /* ignore */ }
+            return origFetch.apply(this, args).then((resp) => {
+                const dt = Math.round(performance.now() - t0);
+                if (dt > 300) ccgDbg('fetch ' + dt + 'ms ' + url);
+                return resp;
+            });
+        };
+    }
+} catch (e) { /* 诊断失败不影响功能 */ }
 
 /* ------------------------------------------------------------------ *
  * 设置
@@ -911,11 +940,34 @@ function buildTagsEl(tagList) {
     return wrap;
 }
 
-/* 构建一张全新的角色卡（只用 ccg-* 自有类，其它扩展不认识、不会覆盖）。
-   名字 / 备注 / 标签直接叠在图片底部（带渐变遮罩），图片本身完整展示、不裁切。 */
+/* ------------------------------------------------------------------ *
+ * v2.16.10：卡片节点缓存。
+ * 诊断视频证实：每次从详情页返回列表，宿主都会清空角色列表块 → 插件整页重建 →
+ * 7 张卡全部重新解码图片，这就是“返回列表就卡一下”的来源。
+ * 现在每张卡只创建一次并缓存在这里；重建时把同一批节点原样装回新网格，
+ * 图片不重新加载，列表秒恢复。
+ * ------------------------------------------------------------------ */
+const ccgCardCache = new Map(); // chid -> card 元素
+
+/* 构建/复用一张角色卡（只用 ccg-* 自有类，其它扩展不认识、不会覆盖）。
+   名字 / 备注 / 标签直接叠在图片底部（带渐变遮罩），图片本身完整展示、不裁切。
+   v2.16.10：优先返回缓存的节点（收藏状态现场同步），不再重复创建+加载图片。 */
 function buildCcgCard(chid) {
     const character = characters[chid];
     if (!character) return null;
+
+    const cached = ccgCardCache.get(chid);
+    if (cached) {
+        // 收藏按钮状态随时可能变：复用节点时现场同步类名/提示
+        const fav = isFav(chid);
+        const favBtn = cached.querySelector('.ccg-fav');
+        if (favBtn) {
+            favBtn.classList.toggle('ccg-fav-on', fav);
+            favBtn.title = fav ? '取消收藏' : '收藏';
+            favBtn.setAttribute('aria-label', fav ? '取消收藏' : '收藏');
+        }
+        return cached;
+    }
 
     const card = document.createElement('div');
     card.className = 'ccg-card';
@@ -972,6 +1024,7 @@ function buildCcgCard(chid) {
     favBtn.innerHTML = CCG_FAV_CAT_SVG;
 
     card.append(media, edit, favBtn);
+    ccgCardCache.set(chid, card);
     return card;
 }
 
@@ -1011,10 +1064,15 @@ function recordCharacterOpened(chid) {
     if (!c || !c.avatar) return;
     const store = getLastOpenedStore();
     if (store[c.avatar] > 0 && lastRecordedAvatar === c.avatar) return;
+    const t0 = performance.now();
     store[c.avatar] = Date.now();
     lastRecordedAvatar = c.avatar;
     saveSettingsDebounced();
+    const t1 = performance.now();
     reorderCardsInPlace();
+    const t2 = performance.now();
+    // v2.16.10 诊断：看“记录最近打开”里哪一步在拖慢打开后的瞬间
+    ccgDbg('rec 保存+' + Math.round(t1 - t0) + 'ms 重排+' + Math.round(t2 - t1) + 'ms');
 }
 
 /* 列表可见时，把已有卡片按新排序就地重排（不整页重建，避免闪烁）；
@@ -1236,6 +1294,12 @@ function renderCards(force) {
     // 排序：收藏最前 → 打开过其次（v2.16.7 起在“新导入”之前）→ 时间从新到旧
     chids.sort(compareChids);
 
+    // v2.16.10：缓存里已不存在的角色（被删除/合并）不再保留
+    const keepIds = new Set(chids);
+    for (const cachedId of Array.from(ccgCardCache.keys())) {
+        if (!keepIds.has(cachedId)) ccgCardCache.delete(cachedId);
+    }
+
     for (const chid of chids) {
         const card = buildCcgCard(chid);
         if (card) grid.appendChild(card);
@@ -1411,7 +1475,10 @@ async function saveCharacterMeta(chid, newTagNames, newNote) {
     // 2) 标签：写回酒馆标签系统
     setCharacterTags(chid, newTagNames);
 
-    // 3) 重新渲染列表，并定位回这张卡（不再跳到最上面）
+    // 3) 该卡标签/备注变了：丢弃缓存节点，下次重建时按新内容重新生成
+    ccgCardCache.delete(chid);
+
+    // 4) 重新渲染列表，并定位回这张卡（不再跳到最上面）
     try {
         await printCharacters(true);
     } catch (e) {
@@ -1521,6 +1588,11 @@ jQuery(() => {
     //    touchend 兜底保留：click 被吞时轻触（位移 ≤12px）也能打开，600ms 去重防双重打开。
     safe('卡片点击', () => {
         let lastCardTap = { chid: -1, t: 0 };
+        // v2.16.10：打开操作串行化——selectCharacterById 在 1.20.1 宿主上要 0.9~4.9 秒
+        // 才结束（诊断视频实测），期间再点别的卡会让宿主同时处理多个打开流程互相打架；
+        // 现在上一个没结束前先记下最新意图，结束后再补开，UI 不再抖动。
+        let ccgOpenInFlight = null;
+        let ccgPendingOpen = null;
 
         function dispatchNativeClick(id) {
             const block = document.getElementById('rm_print_characters_block');
@@ -1542,6 +1614,7 @@ jQuery(() => {
         }
 
         async function openCharacterById(id, tapStart) {
+            ccgOpenInFlight = id;
             ccgDbg('open chid=' + id + '（原生卡派发' + (dispatchNativeClick(id) ? '✓' : '✗，走兜底') + '）');
             // 找不到原生卡（列表未渲染该角色）时兜底：只做和原生点击相同的一件事
             try {
@@ -1550,6 +1623,16 @@ jQuery(() => {
             } catch (err) {
                 console.error('[character-card-gallery] 选择角色失败', err);
                 ccgDbg('sel失败 ' + err.message);
+            } finally {
+                ccgOpenInFlight = null;
+                // 等待期间用户又点了别的卡：补开最后那张（太久的意图作废）
+                if (ccgPendingOpen && performance.now() - ccgPendingOpen.t0 < 3000) {
+                    const next = ccgPendingOpen;
+                    ccgPendingOpen = null;
+                    openCharacterById(next.id, next.t0);
+                } else {
+                    ccgPendingOpen = null;
+                }
             }
         }
 
@@ -1563,6 +1646,11 @@ jQuery(() => {
             lastCardTap = { chid: id, t: now };
             ccgDbg('tap(' + src + ') chid=' + id);
             const tapStart = performance.now();
+            if (ccgOpenInFlight !== null) {
+                ccgDbg('上个打开未结束，先记下 chid=' + id);
+                ccgPendingOpen = { id, t0: tapStart };
+                return;
+            }
             openCharacterById(id, tapStart);
         }
 
