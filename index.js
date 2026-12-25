@@ -40,6 +40,12 @@
  *     v2.18.1 起在源头取消：touchend 打开编辑器时 preventDefault，浏览器按规范
  *     不再合成这次 click；同坐标拦截（900ms / 半径 70px）保留作为兜底
  *     （覆盖鼠标点击路径和不守规范的 WebView）。
+ *   - 收藏与酒馆原生互通（v2.19.1）：原生收藏就是 characters[chid].fav。
+ *     点小猫收藏 = 插件本地记录 + POST /api/characters/edit-attribute（只改 fav
+ *     字段、不动角色内容）；原生编辑器里保存角色后（CHARACTER_EDITED）以原生为
+ *     准对齐插件；列表渲染时把旧版插件收藏迁移推送成原生收藏（每会话每角色一次）。
+ *     勿用「触发原生收藏星标按钮 + 保存角色」的方式写收藏：那会走完整角色保存
+ *     （表单为空时清空角色内容，还可能重建开场白），风险大。
  */
 import {
     eventSource,
@@ -122,25 +128,116 @@ function parseCardTime(v) {
     return 0;
 }
 
-/* 是否收藏：
-   优先用本插件自己的收藏集合（按头像文件名记）；如果从未在本插件里点过收藏按钮，
-   则回退到酒馆原生的 fav 状态，让用户之前用酒馆收藏过的角色也能直接生效。 */
+/* 收藏与酒馆原生互通（v2.19.1）：
+   酒馆原生收藏状态就是 characters[chid].fav（布尔，也可能是字符串 'true'/'false'）。
+   - isFav：插件本地记录（按头像文件名）优先；本地没记录时回退读原生 fav。
+   - 点小猫收藏：本地记录 + 原生一起改（POST /api/characters/edit-attribute，
+     只改 fav 字段、不动角色其它内容；接口不可用时降级为仅插件本地收藏）。
+   - 反向同步：原生编辑器里保存角色后（CHARACTER_EDITED 事件）以原生为准；
+     列表渲染时若本地与原生不一致且本会话还没确认过该角色，把插件本地记录
+     推送到原生（旧版插件收藏自动迁移成酒馆收藏）。 */
+function nativeFavOf(chid) {
+    const character = characters[chid];
+    if (!character) return undefined;
+    if (character.fav === true || character.fav === 'true') return true;
+    if (character.fav === false || character.fav === 'false') return false;
+    return undefined;
+}
+
+/* 本会话已推送过插件收藏 / 已确认过原生收藏状态的头像（防止迁移方向冲突） */
+const ccgFavConfirmed = new Set();
+/* 原生收藏接口不可用（404/网络/CSRF 等）：本会话不再尝试推送，保留本地记录 */
+let ccgFavPersistBroken = false;
+
+/* 把收藏状态写入酒馆原生：/api/characters/edit-attribute 只改 fav 字段，无其它副作用 */
+async function persistNativeFav(character, target) {
+    try {
+        const mod = await import('../../../../script.js');
+        const headers = (typeof mod.getRequestHeaders === 'function')
+            ? mod.getRequestHeaders()
+            : { 'Content-Type': 'application/json' };
+        const resp = await fetch('/api/characters/edit-attribute', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+                ch_name: String(character.name || ''),
+                avatar_url: character.avatar,
+                field: 'fav',
+                value: target ? 'true' : 'false',
+            }),
+        });
+        return resp.ok;
+    } catch (err) {
+        return false;
+    }
+}
+
+/* 渲染前同步单个角色的收藏状态（本地 ↔ 原生） */
+function syncFavOnRender(chid) {
+    const character = characters[chid];
+    if (!character || !character.avatar) return;
+    const native = nativeFavOf(chid);
+    if (native === undefined) return; // 宿主数据里没有 fav 字段：本地记录说了算
+    const store = getFavoritesStore();
+    if (store[character.avatar] === undefined || store[character.avatar] === native) return;
+    if (ccgFavPersistBroken) return; // 接口不可用：保持本地记录，不做任何覆盖
+    if (ccgFavConfirmed.has(character.avatar)) {
+        // 本会话已确认过：以原生为准，把本地记录对齐过去
+        store[character.avatar] = native;
+        saveSettingsDebounced();
+    } else {
+        // 第一次见到不一致：把插件本地记录推送到原生（旧版收藏迁移）
+        ccgFavConfirmed.add(character.avatar);
+        const target = store[character.avatar];
+        persistNativeFav(character, target).then((ok) => {
+            if (ok) {
+                character.fav = target;
+            } else {
+                ccgFavPersistBroken = true;
+                console.warn('[character-card-gallery] 酒馆原生收藏接口不可用，收藏仅在插件内生效');
+            }
+        });
+    }
+}
+
 function isFav(chid) {
     const character = characters[chid];
     if (!character || !character.avatar) return false;
     const store = getFavoritesStore();
     if (store[character.avatar] !== undefined) return store[character.avatar] === true;
-    return character.fav === true || character.fav === 'true';
+    return nativeFavOf(chid) === true;
 }
 
-function toggleFav(chid) {
+/* 同步某张卡上收藏按钮的外观（类名/提示），卡片不在缓存中则跳过 */
+function refreshFavIconOnCard(chid) {
+    const cached = ccgCardCache.get(chid);
+    if (!cached) return;
+    const fav = isFav(chid);
+    const favBtn = cached.querySelector('.ccg-fav');
+    if (favBtn) {
+        favBtn.classList.toggle('ccg-fav-on', fav);
+        favBtn.title = fav ? '取消收藏' : '收藏';
+        favBtn.setAttribute('aria-label', fav ? '取消收藏' : '收藏');
+    }
+}
+
+async function toggleFav(chid) {
     const character = characters[chid];
     if (!character || !character.avatar) return;
+    const target = !isFav(chid);
     const store = getFavoritesStore();
-    store[character.avatar] = !isFav(chid);
+    store[character.avatar] = target;
+    ccgFavConfirmed.add(character.avatar); // 本次操作就是用户意图，不再被原生状态覆盖
     saveSettingsDebounced();
+    character.fav = target; // 内存立即同步（原生编辑器星标本会话一致）
     renderCards(true);
     scrollToCard(chid);
+    if (ccgFavPersistBroken) return;
+    const ok = await persistNativeFav(character, target);
+    if (!ok) {
+        ccgFavPersistBroken = true;
+        console.warn('[character-card-gallery] 酒馆原生收藏同步失败，本次收藏仅在本插件内生效', character.name);
+    }
 }
 
 /**
@@ -589,13 +686,7 @@ function buildCcgCard(chid) {
             ccgCardCache.delete(chid);
         } else {
             // 收藏按钮状态随时可能变：复用节点时现场同步类名/提示
-            const fav = isFav(chid);
-            const favBtn = cached.querySelector('.ccg-fav');
-            if (favBtn) {
-                favBtn.classList.toggle('ccg-fav-on', fav);
-                favBtn.title = fav ? '取消收藏' : '收藏';
-                favBtn.setAttribute('aria-label', fav ? '取消收藏' : '收藏');
-            }
+            refreshFavIconOnCard(chid);
             return cached;
         }
     }
@@ -905,6 +996,14 @@ function renderCards(force) {
             nativeIds.push(id);
         }
     }
+
+    // v2.19.1 收藏互通：渲染前同步一次本地 ↔ 原生收藏状态（幂等，不碰 DOM）
+    const favSyncIds = new Set(nativeIds);
+    for (const card of existing) {
+        const id = Number(card.getAttribute('data-chid'));
+        if (Number.isFinite(id)) favSyncIds.add(id);
+    }
+    for (const id of favSyncIds) syncFavOnRender(id);
 
     /* v2.17.1 对账：宿主删除角色后序号会前移（chid 被复用），
        缓存的旧卡会变成“幽灵卡”——显示着已删角色，点开却是别人。
@@ -1366,6 +1465,26 @@ jQuery(() => {
             }, 0);
             // fork 可能稍后异步重绘头部，再补一次结构自愈（一次性，非定时任务）
             setTimeout(() => ensureHeaderStructure(), 300);
+        });
+    });
+
+    // 6.55) 收藏互通·反向同步：用户在酒馆原生编辑器里点过收藏/取消后
+    //        （角色保存 → CHARACTER_EDITED），以原生状态为准对齐插件图标与排序
+    safe('收藏互通·反向同步', () => {
+        eventSource.on(event_types.CHARACTER_EDITED, (e) => {
+            const id = e && e.detail ? Number(e.detail.id) : NaN;
+            if (!Number.isFinite(id) || !characters[id]) return;
+            const character = characters[id];
+            if (!character || !character.avatar) return;
+            const native = nativeFavOf(id);
+            if (native === undefined) return;
+            ccgFavConfirmed.add(character.avatar); // 用户刚在原生侧操作过：原生为准
+            const store = getFavoritesStore();
+            if (store[character.avatar] !== native) {
+                store[character.avatar] = native;
+                saveSettingsDebounced();
+            }
+            refreshFavIconOnCard(id);
         });
     });
 
